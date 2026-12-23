@@ -20,7 +20,6 @@ const OWNERSHIP_QUERIES = {
       WHERE t.id = $1 AND q.workspace_id = $2`,
   escalationChain: "SELECT 1 FROM escalation_chains WHERE id = $1 AND workspace_id = $2",
   escalationEvent: "SELECT 1 FROM escalation_events WHERE id = $1 AND workspace_id = $2",
-  vectorExportJob: "SELECT 1 FROM vector_export_jobs WHERE id = $1 AND workspace_id = $2",
   teamKbEntry: "SELECT 1 FROM team_kb_entries WHERE id = $1 AND workspace_id = $2",
   teamChannel: "SELECT 1 FROM team_topic_channels WHERE id = $1 AND workspace_id = $2",
   mentorshipPair: "SELECT 1 FROM mentorship_pairs WHERE id = $1 AND workspace_id = $2",

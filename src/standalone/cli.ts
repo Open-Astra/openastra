@@ -140,8 +140,6 @@ ${BOLD}Commands (in chat):${RESET}
 // Tools that require server-mode features unavailable in standalone CLI
 const STANDALONE_TOOL_DENY = new Set([
   "agent_spawn",          // spawn.enabled = false, no target agents
-  "agent_therapy",        // requires multi-agent server
-  "agent_specialization_router", // no agent registry in standalone
   "swarm_observer",       // no swarm in standalone
   "code_review_swarm",    // no swarm in standalone
   "meta_controller",      // no swarm in standalone

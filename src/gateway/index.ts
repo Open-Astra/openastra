@@ -179,14 +179,8 @@ import { createCliquesRouter } from "./routes/cliques.js";
 import { createToolAnalyticsRouter } from "./routes/tool-analytics.js";
 import { createWhisperChainRouter } from "./routes/whisper-chain.js";
 // Batch 4: Memory & Knowledge
-import { createMemoryAclRouter } from "./routes/memory-acl.js";
-import { createMemoryProvenanceRouter } from "./routes/memory-provenance.js";
-import { createMemoryVersionsRouter } from "./routes/memory-versions.js";
 import { createMemoryTemporalRouter } from "./routes/memory-temporal.js";
-import { createMemoryClustersRouter } from "./routes/memory-clusters.js";
 import { createKnowledgeDistillationRouter } from "./routes/knowledge-distillation.js";
-import { createMemoryFederationRouter } from "./routes/memory-federation.js";
-import { createVectorExportRouter } from "./routes/vector-export.js";
 import { createMemoryL1CacheRouter } from "./routes/memory-l1-cache.js";
 import { createMemorySchemasRouter } from "./routes/memory-schemas.js";
 // Batch 5: Scheduled Tasks, Batch Inference, HTTP Pool
@@ -690,14 +684,8 @@ app.use("/cliques", jwtAuth(), workspaceResolver(), createCliquesRouter());
 app.use("/tool-analytics", jwtAuth(), workspaceResolver(), createToolAnalyticsRouter());
 app.use("/whisper-chain", jwtAuth(), workspaceResolver(), createWhisperChainRouter());
 // Batch 4: Memory & Knowledge
-app.use("/memory/acl", jwtAuth(), workspaceResolver(), createMemoryAclRouter());
-app.use("/memory/provenance", jwtAuth(), workspaceResolver(), createMemoryProvenanceRouter());
-app.use("/memory/versions", jwtAuth(), workspaceResolver(), createMemoryVersionsRouter());
 app.use("/memory/temporal", jwtAuth(), workspaceResolver(), createMemoryTemporalRouter());
-app.use("/memory/clusters", jwtAuth(), workspaceResolver(), createMemoryClustersRouter());
 app.use("/knowledge-distillation", jwtAuth(), workspaceResolver(), createKnowledgeDistillationRouter());
-app.use("/memory/federation", jwtAuth(), workspaceResolver(), createMemoryFederationRouter());
-app.use("/vector-export", jwtAuth(), workspaceResolver(), createVectorExportRouter());
 app.use("/memory/l1-cache", jwtAuth(), createMemoryL1CacheRouter());
 app.use("/memory/schemas", jwtAuth(), workspaceResolver(), createMemorySchemasRouter());
 
