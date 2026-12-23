@@ -3,11 +3,12 @@ import { z } from "zod";
 import { raceInference } from "../../inference/race.js";
 import { createPrimaryInferenceClient } from "../../inference/factory-internal.js";
 
+// Endpoints are deliberately not accepted: the client is built with the
+// operator's API key, which would be sent to whatever URL the caller named.
 const RaceBody = z.object({
   providers: z.array(z.object({
     provider: z.string(),
     modelId: z.string(),
-    endpoint: z.string().url().optional(),
   })).min(2).max(5),
   message: z.string().min(1),
   systemPrompt: z.string().optional(),
@@ -23,10 +24,10 @@ export function createRaceRouter(): Router {
     if (!body.success) { res.status(400).json({ error: body.error.issues }); return; }
 
     const clients = [];
-    for (const { provider, modelId, endpoint } of body.data.providers) {
+    for (const { provider, modelId } of body.data.providers) {
       try {
         clients.push({
-          client: createPrimaryInferenceClient(provider, modelId, endpoint),
+          client: createPrimaryInferenceClient(provider, modelId),
           label: `${provider}:${modelId}`,
         });
       } catch (err) {

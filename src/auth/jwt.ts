@@ -165,6 +165,7 @@ export async function signRefreshToken(uid: string): Promise<string> {
     .setIssuedAt()
     .setExpirationTime(refreshExpires)
     .setSubject(uid)
+    .setJti(randomUUID()) // two logins in one second must not share a token
     .sign(secret);
 }
 

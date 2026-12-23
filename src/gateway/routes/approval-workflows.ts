@@ -1,3 +1,4 @@
+import { requireRole } from "../middleware/rbac.js";
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import type { WorkspaceAwareRequest } from "../middleware/workspace.js";
@@ -114,10 +115,16 @@ export function createApprovalWorkflowsRouter(): Router {
   });
 
   // POST /approval-requests/:id/review — review a step
-  router.post("/:id/review", (req: Request, res: Response) => {
+  router.post("/:id/review", requireRole("editor"), (req: Request, res: Response) => {
     const parsed = ReviewBody.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: "Invalid request", details: parsed.error.format() });
+      return;
+    }
+
+    const target = getApprovalRequest(String(req.params.id));
+    if (!target || target.workspaceId !== (req as WorkspaceAwareRequest).workspace?.workspaceId) {
+      res.status(404).json({ error: "Approval request not found" });
       return;
     }
 
@@ -157,7 +164,7 @@ export function createApprovalRequestsRouter(): Router {
   // GET /approval-requests/:id — get single request
   router.get("/:id", (req: Request, res: Response) => {
     const request = getApprovalRequest(String(req.params.id));
-    if (!request) {
+    if (!request || request.workspaceId !== (req as WorkspaceAwareRequest).workspace?.workspaceId) {
       res.status(404).json({ error: "Approval request not found" });
       return;
     }
@@ -165,10 +172,16 @@ export function createApprovalRequestsRouter(): Router {
   });
 
   // POST /approval-requests/:id/review — review a step
-  router.post("/:id/review", (req: Request, res: Response) => {
+  router.post("/:id/review", requireRole("editor"), (req: Request, res: Response) => {
     const parsed = ReviewBody.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: "Invalid request", details: parsed.error.format() });
+      return;
+    }
+
+    const target = getApprovalRequest(String(req.params.id));
+    if (!target || target.workspaceId !== (req as WorkspaceAwareRequest).workspace?.workspaceId) {
+      res.status(404).json({ error: "Approval request not found" });
       return;
     }
 

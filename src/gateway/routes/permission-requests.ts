@@ -1,3 +1,4 @@
+import { requireRole } from "../middleware/rbac.js";
 import { Router, type Request, type Response } from "express";
 import type { WorkspaceAwareRequest } from "../middleware/workspace.js";
 import { getPool } from "../../config/postgres.js";
@@ -43,7 +44,7 @@ export function createPermissionRequestsRouter(): Router {
   });
 
   // POST /:id/approve — approve a permission request
-  router.post("/:id/approve", async (req: Request, res: Response) => {
+  router.post("/:id/approve", requireRole("editor"), async (req: Request, res: Response) => {
     const workspace = (req as WorkspaceAwareRequest).workspace;
     const workspaceId = workspace?.workspaceId;
     if (!workspaceId) {
@@ -75,7 +76,7 @@ export function createPermissionRequestsRouter(): Router {
   });
 
   // POST /:id/reject — reject a permission request
-  router.post("/:id/reject", async (req: Request, res: Response) => {
+  router.post("/:id/reject", requireRole("editor"), async (req: Request, res: Response) => {
     const workspace = (req as WorkspaceAwareRequest).workspace;
     const workspaceId = workspace?.workspaceId;
     if (!workspaceId) {

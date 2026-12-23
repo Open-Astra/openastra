@@ -320,7 +320,7 @@ export class DurableExecutionManager {
   async getDeadLetterQueue(tenantId: string, limit = 50): Promise<DeadLetterEntry[]> {
     const pool = getPool();
     const { rows } = await pool.query(
-      `SELECT * FROM dead_letter_queue WHERE tenant_id = $1 ORDER BY created_at DESC LIMIT $2`,
+      `SELECT * FROM workflow_dead_letters WHERE tenant_id = $1 ORDER BY created_at DESC LIMIT $2`,
       [tenantId, limit],
     );
     return rows as DeadLetterEntry[];
@@ -332,7 +332,7 @@ export class DurableExecutionManager {
     resolveClient: ResolveClientFn,
   ): Promise<DurableRunResult> {
     const pool = getPool();
-    const { rows } = await pool.query(`SELECT * FROM dead_letter_queue WHERE id = $1`, [entryId]);
+    const { rows } = await pool.query(`SELECT * FROM workflow_dead_letters WHERE id = $1`, [entryId]);
     if (rows.length === 0) throw new Error(`Dead letter entry not found: ${entryId}`);
 
     const entry = rows[0] as DeadLetterEntry;
@@ -344,7 +344,7 @@ export class DurableExecutionManager {
       `UPDATE durable_runs SET status = 'pending', attempts = attempts + 1, error = NULL, updated_at = NOW() WHERE id = $1`,
       [run.id],
     );
-    await pool.query(`DELETE FROM dead_letter_queue WHERE id = $1`, [entryId]);
+    await pool.query(`DELETE FROM workflow_dead_letters WHERE id = $1`, [entryId]);
 
     run.status = "pending";
     return this.executeRun(run, definition, resolveClient);
@@ -353,7 +353,7 @@ export class DurableExecutionManager {
   async purgeDeadLetter(tenantId: string, olderThanDays = 30): Promise<number> {
     const pool = getPool();
     const { rowCount } = await pool.query(
-      `DELETE FROM dead_letter_queue WHERE tenant_id = $1 AND created_at < NOW() - INTERVAL '1 day' * $2`,
+      `DELETE FROM workflow_dead_letters WHERE tenant_id = $1 AND created_at < NOW() - INTERVAL '1 day' * $2`,
       [tenantId, olderThanDays],
     );
     return rowCount ?? 0;
@@ -469,7 +469,7 @@ export class DurableExecutionManager {
     const checkpoint = await this.getLatestCheckpoint(run.id);
 
     await pool.query(
-      `INSERT INTO dead_letter_queue (id, run_id, workflow_id, tenant_id, step_id, error, attempts, input, last_checkpoint)
+      `INSERT INTO workflow_dead_letters (id, run_id, workflow_id, tenant_id, step_id, error, attempts, input, last_checkpoint)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
       [id, run.id, run.workflowId, run.tenantId, step.id, error, run.attempts, JSON.stringify(run.input), JSON.stringify(checkpoint ?? { vars })],
     );

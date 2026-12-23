@@ -109,7 +109,11 @@ export function createAgentMessagesRouter(): Router {
   router.post("/:id/read", async (req: Request, res: Response) => {
     const id = req.params.id as string;
     try {
-      await markMessageRead(id!);
+      const workspaceId = (req as WorkspaceAwareRequest).workspace?.workspaceId ?? (req as AuthenticatedRequest).uid;
+      if (!(await markMessageRead(id!, workspaceId))) {
+        res.status(404).json({ error: "Message not found" });
+        return;
+      }
       res.json({ ok: true });
     } catch (err) {
       console.error("[agent-messages] Mark read error:", err);

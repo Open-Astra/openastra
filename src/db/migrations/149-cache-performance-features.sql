@@ -12,8 +12,7 @@ CREATE TABLE IF NOT EXISTS coalesced_requests (
   PRIMARY KEY (request_hash, created_at)
 );
 CREATE INDEX IF NOT EXISTS idx_coalesced_active
-  ON coalesced_requests (uid, agent_id, created_at)
-  WHERE created_at > NOW() - INTERVAL '10 seconds';
+  ON coalesced_requests (uid, agent_id, created_at);
 
 -- ── Feature 2: Token Budget Prediction ──────────────────────────────
 -- Historical token usage for accurate budget prediction
@@ -84,5 +83,4 @@ CREATE TABLE IF NOT EXISTS batch_metrics (
 CREATE INDEX IF NOT EXISTS idx_batch_metrics_lookup
   ON batch_metrics (agent_id, workspace_id, recorded_at DESC);
 CREATE INDEX IF NOT EXISTS idx_batch_metrics_recent
-  ON batch_metrics (agent_id, recorded_at DESC)
-  WHERE recorded_at > NOW() - INTERVAL '1 hour';
+  ON batch_metrics (agent_id, recorded_at DESC);

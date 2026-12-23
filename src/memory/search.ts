@@ -1,9 +1,12 @@
 import { uidFilter } from "./ts-filter.js";
+import { createLogger } from "../utils/logger.js";
+import { searchMemoryPgvector } from "./pg-search.js";
 import { getTypesense } from "../config/typesense.js";
 import { generateEmbedding } from "./embeddings.js";
 import type { MemorySearchResult } from "./types.js";
 
 const COLLECTION = "memory_chunks";
+const log = createLogger("memory-search");
 
 // ── Hybrid Search ───────────────────────────────────────────────────
 // Implements the OpenClaw search pattern: BM25 keyword (30%) + cosine
@@ -18,6 +21,20 @@ export async function searchMemory(
   uid: string,
   query: string,
   topK: number = 5,
+  precomputedEmbedding?: number[],
+): Promise<MemorySearchResult[]> {
+  try {
+    return await searchTypesenseMemory(uid, query, topK, precomputedEmbedding);
+  } catch (err) {
+    log.warn(`Typesense search failed, using Postgres: ${(err as Error).message}`);
+    return searchMemoryPgvector(uid, query, topK, precomputedEmbedding);
+  }
+}
+
+async function searchTypesenseMemory(
+  uid: string,
+  query: string,
+  topK: number,
   precomputedEmbedding?: number[],
 ): Promise<MemorySearchResult[]> {
   const ts = getTypesense();

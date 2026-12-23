@@ -1,5 +1,6 @@
 import { Router } from "express";
 import type { WorkspaceAwareRequest } from "../middleware/workspace.js";
+import { ownedRecord } from "../middleware/ownership.js";
 import { generateStandup, getStandups, getStandup } from "../../agents/standup.js";
 
 export function createStandupsRouter(): Router {
@@ -20,7 +21,7 @@ export function createStandupsRouter(): Router {
   });
 
   router.get("/standups/:id", async (req, res) => {
-    const report = getStandup(req.params.id);
+    const report = ownedRecord(req, getStandup(req.params.id));
     if (!report) return res.status(404).json({ error: "Standup not found" });
     res.json(report);
   });

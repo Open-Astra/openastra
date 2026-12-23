@@ -1,3 +1,4 @@
+import { requireRole } from "../middleware/rbac.js";
 import { Router } from "express";
 import { z } from "zod";
 import type { WorkspaceAwareRequest } from "../middleware/workspace.js";
@@ -14,7 +15,7 @@ export function createAgentCloneRouter(): Router {
   const router = Router();
 
   // POST /agents/:agentId/clone — duplicate an agent config with a new ID
-  router.post("/agents/:agentId/clone", async (req, res) => {
+  router.post("/agents/:agentId/clone", requireRole("editor"), async (req, res) => {
     const body = CloneBody.safeParse(req.body);
     if (!body.success) { res.status(400).json({ error: body.error.issues }); return; }
 

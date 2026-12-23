@@ -3,6 +3,8 @@ import { z } from "zod";
 import type { WorkspaceAwareRequest } from "../middleware/workspace.js";
 import { getPool } from "../../config/postgres.js";
 import { getInferenceClientForAgent } from "../../inference/factory.js";
+import type { AuthenticatedRequest } from "../middleware/auth.js";
+import { authorizeAgentRun } from "../agent-access.js";
 import { runTournament } from "../../agents/tournament.js";
 
 // ── Zod Schemas ──────────────────────────────────────────────────────
@@ -140,6 +142,14 @@ export function createTournamentsRouter(): Router {
       if (status === "running") {
         res.status(409).json({ error: "Tournament already running" });
         return;
+      }
+
+      for (const agentId of agent_ids) {
+        const access = await authorizeAgentRun((req as AuthenticatedRequest).uid, agentId, workspaceId);
+        if (!access.ok) {
+          res.status(access.status).json({ error: access.message });
+          return;
+        }
       }
 
       // Mark as running

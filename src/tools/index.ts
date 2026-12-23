@@ -65,7 +65,6 @@ import "./codebase-search.js";
 import "./code-review-swarm.js";
 import "./swarm-observer.js";
 import "./meta-controller.js";
-import "./blackboard-topics.js";
 import "./debate-witnesses.js";
 
 // Memory management
@@ -77,18 +76,14 @@ import "./memory-feedback.js";
 import "./relation-decay.js";
 
 // Session & scenario
-import "./session-branch.js";
 import "./scenario-engine.js";
 
 // Multi-modal & routing
 import "./multimodal-input.js";
-import "./provider-router.js";
 
 // Agent self-improvement
 import "./ethical-check.js";
-import "./agent-therapy.js";
 import "./health-scorecard.js";
-import "./evolution-feedback.js";
 
 // Workspace
 import "./prompt-templates.js";
@@ -97,7 +92,6 @@ import "./knowledge-inject.js";
 // ── Multi-Person Workflow Extensions ────────────────────────────────
 import "./conflict-free-merge.js";
 import "./team-memory-propagate.js";
-import "./agent-specialization-router.js";
 import "./contextual-boost.js";
 
 import "./tool-poll.js";

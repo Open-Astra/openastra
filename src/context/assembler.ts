@@ -426,50 +426,6 @@ async function getCachedEmbedding(text: string): Promise<number[]> {
   return embedding;
 }
 
-async function fetchSharedContext(uid: string, workspaceId: string, query: string): Promise<string> {
-  const { listAccessibleShares } = await import("../memory/cross-workspace.js");
-  const { graphSearch } = await import("../memory/graph.js");
-  const { searchProcedures } = await import("../memory/procedural.js");
-
-  const shares = await listAccessibleShares(uid, workspaceId).catch(() => []);
-  if (shares.length === 0) return "";
-
-  const parts: string[] = [];
-  let totalChars = 0;
-
-  for (const share of shares) {
-    if (!share.isActive) continue;
-    if (totalChars >= 1000) break;
-
-    if (share.segments.includes("graph") && query) {
-      const results = await graphSearch(share.ownerUid, query, 3).catch(() => []);
-      if (results.length > 0) {
-        parts.push(`## Shared Knowledge (from ${share.ownerWorkspaceId})`);
-        for (const r of results) {
-          const line = `- ${sanitizeMemoryContent(r.entity.name, 200)}: ${sanitizeMemoryContent(r.entity.description)}`;
-          parts.push(line);
-          totalChars += line.length;
-          if (totalChars >= 1000) break;
-        }
-      }
-    }
-
-    if (share.segments.includes("procedures") && query && totalChars < 1000) {
-      const procs = await searchProcedures(share.ownerUid, query, 2).catch(() => []);
-      if (procs.length > 0) {
-        for (const p of procs) {
-          const line = `- [procedure] ${sanitizeMemoryContent(p.procedure.name, 200)}: ${sanitizeMemoryContent(p.procedure.description ?? "")}`;
-          parts.push(line);
-          totalChars += line.length;
-          if (totalChars >= 1000) break;
-        }
-      }
-    }
-  }
-
-  return parts.join("\n").slice(0, 1000);
-}
-
 // ── Token Budget: Trim Tool Schemas ────────────────────────────────
 // When the assembled context is over the token budget, shorten tool
 // descriptions to reclaim tokens. First pass truncates descriptions
@@ -578,7 +534,7 @@ export async function assembleContext(
   const lastUserMsg = [...sessionMessages].reverse().find((m) => m.role === "user");
   const lastUserQuery = lastUserMsg?.content ?? "";
 
-  const [profile, dailyMemory, prefetched, soulContent, wsBootstrap, wsMemory, wsKnowledge, liveSkillContext, sharedContext, wsGraphEntities, relatedGraphHints, tieredResults] = await timeItAsync(
+  const [profile, dailyMemory, prefetched, soulContent, wsBootstrap, wsMemory, wsKnowledge, liveSkillContext, wsGraphEntities, relatedGraphHints, tieredResults] = await timeItAsync(
     "parallel-fetch",
     timings,
     () => Promise.all([
@@ -599,9 +555,6 @@ export async function assembleContext(
         : Promise.resolve([]),
       agentConfig.skills?.length
         ? getSkillContextData(agentConfig.skills, uid, lastUserQuery).catch(() => "")
-        : Promise.resolve(""),
-      workspaceId
-        ? fetchSharedContext(uid, workspaceId, lastUserQuery).catch(() => "")
         : Promise.resolve(""),
       workspaceId && lastUserQuery
         ? searchWorkspaceGraph(workspaceId, lastUserQuery, 5).catch(() => [])
@@ -652,7 +605,6 @@ export async function assembleContext(
       prefetchedContext: prefetchBlock,
       skillContext,
       liveSkillContext: liveSkillContext || undefined,
-      sharedContext: sharedContext || undefined,
       soulContext: soulContent || undefined,
       workspaceMemory: workspaceMemoryBlock || undefined,
       relatedContext: relatedGraphHints || undefined,

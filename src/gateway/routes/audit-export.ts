@@ -50,9 +50,9 @@ export function createAuditExportRouter(): Router {
     const { from, to, event, limit, offset } = parsed.data;
 
     try {
-      const conditions: string[] = [];
-      const params: unknown[] = [];
-      let paramIdx = 1;
+      const conditions: string[] = ["workspace_id = $1"];
+      const params: unknown[] = [workspaceId];
+      let paramIdx = 2;
 
       if (from) {
         conditions.push(`timestamp >= $${paramIdx++}`);
@@ -67,7 +67,7 @@ export function createAuditExportRouter(): Router {
         params.push(event);
       }
 
-      const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+      const whereClause = `WHERE ${conditions.join(" AND ")}`;
 
       params.push(limit, offset);
       const rows = await getPool().query<AuditRow>(
@@ -104,9 +104,9 @@ export function createAuditExportRouter(): Router {
     const { from, to, event, limit, offset } = parsed.data;
 
     try {
-      const conditions: string[] = [];
-      const params: unknown[] = [];
-      let paramIdx = 1;
+      const conditions: string[] = ["workspace_id = $1"];
+      const params: unknown[] = [workspaceId];
+      let paramIdx = 2;
 
       if (from) {
         conditions.push(`timestamp >= $${paramIdx++}`);
@@ -121,7 +121,7 @@ export function createAuditExportRouter(): Router {
         params.push(event);
       }
 
-      const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+      const whereClause = `WHERE ${conditions.join(" AND ")}`;
 
       params.push(limit, offset);
       const rows = await getPool().query<AuditRow>(
@@ -152,6 +152,12 @@ export function createAuditExportRouter(): Router {
 
   // POST /stream — SSE stream of live audit events
   router.post("/stream", (req: Request, res: Response) => {
+    const workspaceId = (req as WorkspaceAwareRequest).workspace?.workspaceId;
+    if (!workspaceId) {
+      res.status(400).json({ error: "Workspace required" });
+      return;
+    }
+
     res.setHeader("Content-Type", "text/event-stream");
     res.setHeader("Cache-Control", "no-cache");
     res.setHeader("Connection", "keep-alive");
@@ -160,6 +166,9 @@ export function createAuditExportRouter(): Router {
     const bus = getEventBus();
 
     const sendAuditEvent = (eventName: string) => (payload: unknown) => {
+      // The bus is process-wide: drop events from other workspaces, and events
+      // that do not say which workspace they belong to.
+      if ((payload as { workspaceId?: string } | null)?.workspaceId !== workspaceId) return;
       res.write(`data: ${JSON.stringify({ event: eventName, payload, timestamp: Date.now() })}\n\n`);
     };
 

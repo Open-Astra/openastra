@@ -16,6 +16,9 @@ import "../utils/console-scrub.js";
 //   npm run trigger -- researcher
 //   npm run trigger -- assistant "Custom task message here"
 
+import { createInterface } from "node:readline";
+import { setApprovalPrompter } from "../agents/approval-gate.js";
+import { terminalApprovalPrompter } from "./approval-prompt.js";
 import { initPostgres, getPool, closePool } from "../config/postgres.js";
 import { runMigrations } from "../db/migrate.js";
 import { loadAstraConfig, seedAgentsFromConfig } from "../config/yaml-loader.js";
@@ -74,6 +77,11 @@ async function main(): Promise<void> {
     [uid, `${uid}@system`, "system", `Trigger ${agentId}`],
   );
 
+  // Approvals are asked for here when someone is at the terminal. From a
+  // script they are denied unless ASTRA_AUTO_APPROVE=true.
+  const rl = process.stdin.isTTY ? createInterface({ input: process.stdin, output: process.stdout }) : undefined;
+  if (rl) setApprovalPrompter(terminalApprovalPrompter((q) => new Promise((done) => rl.question(q, done))));
+
   // 6. Run
   const taskMessage = customMessage ?? agentConfig.schedule?.taskMessage ?? `Run ${agentId}`;
   log.info(`Triggering ${agentId} with uid="${uid}"`);
@@ -96,6 +104,7 @@ async function main(): Promise<void> {
     log.error(`Agent failed after ${((Date.now() - startTime) / 1000).toFixed(1)}s: ${msg}`);
     process.exit(1);
   } finally {
+    rl?.close();
     await closePool();
   }
 }

@@ -1,4 +1,5 @@
 // ── Route: Agent Credential Vault ──────────────────────────────────────
+import { requireRole } from "../middleware/rbac.js";
 import { Router } from "express";
 import { z } from "zod";
 import {
@@ -23,7 +24,7 @@ export function createAgentCredentialsRouter(): Router {
     res.json({ keys });
   });
 
-  router.put("/", async (req, res) => {
+  router.put("/", requireRole("editor"), async (req, res) => {
     const { workspaceId } = (req as unknown as WorkspaceAwareRequest).workspace;
     if (!workspaceId) return res.status(400).json({ error: "workspace required" });
     const uid = (req as unknown as AuthenticatedRequest).uid;
@@ -34,10 +35,10 @@ export function createAgentCredentialsRouter(): Router {
     res.json({ ok: true });
   });
 
-  router.delete("/:agentId/:key", async (req, res) => {
+  router.delete("/:agentId/:key", requireRole("editor"), async (req, res) => {
     const { workspaceId } = (req as unknown as WorkspaceAwareRequest).workspace;
     if (!workspaceId) return res.status(400).json({ error: "workspace required" });
-    const deleted = await deleteCredential(workspaceId, req.params["agentId"]!, req.params["key"]!);
+    const deleted = await deleteCredential(workspaceId, String(req.params["agentId"]), String(req.params["key"]));
     res.json({ deleted });
   });
 

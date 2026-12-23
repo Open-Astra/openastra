@@ -138,6 +138,8 @@ const boolStr = z.string().optional().transform((v: string | undefined) => v ===
 const EnvSchema = z.object({
   // Server
   PORT: portStr("8080"),
+  // Loopback unless the operator opts in; the container image sets 0.0.0.0.
+  HOST: z.string().optional().default("127.0.0.1"),
   NODE_ENV: z.enum(["development", "test", "production"]).optional().default("development"),
 
   // JWT Auth
@@ -166,6 +168,8 @@ const EnvSchema = z.object({
   OPENROUTER_API_KEY: optStr,
   MISTRAL_API_KEY: optStr,
   OLLAMA_BASE_URL: optStr,
+  LMSTUDIO_BASE_URL: optStr,
+  VLLM_BASE_URL: optStr,
   AWS_ACCESS_KEY_ID: optStr,
   AWS_SECRET_ACCESS_KEY: optStr,
   AWS_REGION: optStr,
@@ -370,6 +374,7 @@ const EnvSchema = z.object({
 
 export interface EnvConfig {
   port: number;
+  host: string;
   grokApiKey?: string;
   nodeEnv: string;
 
@@ -641,11 +646,13 @@ export function loadEnv(): EnvConfig {
     || e.OLLAMA_BASE_URL
     || e.OPENROUTER_API_KEY
     || e.MISTRAL_API_KEY
-    || e.AWS_ACCESS_KEY_ID;
+    || e.AWS_ACCESS_KEY_ID
+    || e.LMSTUDIO_BASE_URL
+    || e.VLLM_BASE_URL;
   if (!hasProvider) {
     throw new Error(
       "At least one inference provider key is required.\n" +
-      "Set one of: GROK_API_KEY, ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY, or OLLAMA_BASE_URL",
+      "Set one of: GROK_API_KEY, ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY, OLLAMA_BASE_URL, LMSTUDIO_BASE_URL, or VLLM_BASE_URL",
     );
   }
 
@@ -716,6 +723,7 @@ export function loadEnv(): EnvConfig {
 
   return {
     port: e.PORT,
+    host: e.HOST,
     grokApiKey: e.GROK_API_KEY,
     nodeEnv: e.NODE_ENV,
 

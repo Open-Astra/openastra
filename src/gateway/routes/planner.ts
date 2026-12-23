@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import type { AuthenticatedRequest } from "../middleware/auth.js";
 import type { WorkspaceAwareRequest } from "../middleware/workspace.js";
 import { runPlannerMode } from "../../agents/planner.js";
-import { getAgentConfig } from "../../config/agents.js";
+import { authorizeAgentRun } from "../agent-access.js";
 import { getInferenceClientForAgent } from "../../inference/factory.js";
 
 // ── Planner Routes ────────────────────────────────────────────────────
@@ -32,13 +32,12 @@ export function createPlannerRouter(): Router {
 
     const { goal, agentId } = parsed.data;
 
-    let agentConfig;
-    try {
-      agentConfig = getAgentConfig(agentId);
-    } catch {
-      res.status(404).json({ error: `Agent not found: ${agentId}` });
+    const access = await authorizeAgentRun((req as AuthenticatedRequest).uid, agentId, workspaceId);
+    if (!access.ok) {
+      res.status(access.status).json({ error: access.message });
       return;
     }
+    const agentConfig = access.config;
 
     let client;
     try {

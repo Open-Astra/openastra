@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import type { WorkspaceAwareRequest } from "../middleware/workspace.js";
+import { ownedRecord } from "../middleware/ownership.js";
 import {
   analyzeTeamPerformance,
   recommendTeam,
@@ -69,7 +70,7 @@ export function createTeamOptimizerRouter(): Router {
   router.get("/team-optimizer/history/:id", async (req, res) => {
     const { id } = req.params as { id: string };
     try {
-      const rec = await getRecommendation(id);
+      const rec = ownedRecord(req, await getRecommendation(id));
       if (!rec) { res.status(404).json({ error: "Recommendation not found" }); return; }
       res.json(rec);
     } catch (err) {

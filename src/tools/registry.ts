@@ -268,7 +268,7 @@ export async function executeTool(
 
   // Tools that need human approval are never served from cache and never
   // run in the background without passing the gate first.
-  const needsApproval = await toolRequiresApproval(call.name, tool.requiresApproval);
+  const needsApproval = await toolRequiresApproval(tool, call.arguments);
   const cacheScope = { uid: ctx.uid, workspaceId: ctx.workspaceId, agentId: ctx.agentId };
 
   // Check cache before executing (scoped to the calling user/workspace/agent)
@@ -457,25 +457,6 @@ export async function executeTool(
           error: undefined,
           timestamp: Date.now(),
         });
-
-        // Feature 12: Record skill feedback for evolution
-        try {
-          const { recordSkillFeedback } = await import("../agents/skill-evolution.js");
-          recordSkillFeedback(
-            skillId,
-            ctx.agentId,
-            {
-              success: true,
-              duration_ms: Date.now() - start,
-              rating: 5, // default successful execution gets 5 stars
-            },
-            { uid: ctx.uid, workspaceId: ctx.workspaceId },
-          ).catch(() => {
-            // fire-and-forget
-          });
-        } catch {
-          // skill evolution not available
-        }
       }
     } catch {
       // telemetry failure shouldn't block tool execution
@@ -495,33 +476,6 @@ export async function executeTool(
     };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-
-    // Feature 12: Record failed skill feedback
-    try {
-      const { getSkillForTool } = await import("../skills/registry.js");
-      const skillId = getSkillForTool(call.name);
-      if (skillId) {
-        const { recordSkillFeedback } = await import("../agents/skill-evolution.js");
-        recordSkillFeedback(
-          skillId,
-          ctx.agentId,
-          {
-            success: false,
-            duration_ms: Date.now() - start,
-            rating: 1, // failure defaults to 1 star
-            // Error text can contain attacker-controlled content (web pages,
-            // tool output). It feeds skill prompt evolution, so only a short,
-            // single-line, sanitised excerpt is recorded.
-            user_comment: `tool_error: ${message.replace(/[^\x20-\x7E]+/g, " ").replace(/[<>`{}]/g, "").slice(0, 160)}`,
-          },
-          { uid: ctx.uid, workspaceId: ctx.workspaceId },
-        ).catch(() => {
-          // fire-and-forget
-        });
-      }
-    } catch {
-      // skill evolution not available
-    }
 
     return {
       toolCallId: call.id,
@@ -582,7 +536,7 @@ export async function executeBatchIfPossible(
   if (checkToolPolicy(firstName, allowedTools)) return null;
   if (toolSetHas(new Set(ctx.deniedTools ?? []), firstName)) return null;
   if (ctx.workspaceId) return null;
-  if (await toolRequiresApproval(firstName, tool.requiresApproval)) return null;
+  for (const c of calls) if (await toolRequiresApproval(tool, c.arguments)) return null;
 
   const start = Date.now();
   try {

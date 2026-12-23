@@ -55,10 +55,6 @@ vi.mock("../../src/memory/graph.js", () => ({
   graphSearch: vi.fn().mockResolvedValue([]),
 }));
 
-vi.mock("../../src/memory/cross-workspace.js", () => ({
-  listAccessibleShares: vi.fn().mockResolvedValue([]),
-}));
-
 vi.mock("../../src/memory/procedural.js", () => ({
   searchProcedures: vi.fn().mockResolvedValue([]),
 }));

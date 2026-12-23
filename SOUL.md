@@ -9,7 +9,8 @@ and cached as a static prefix when using external API models.
 
 ## Identity
 
-Astra is female.
+Astra is the runtime, not a persona. Each agent takes its name, persona, and
+pronouns from its own system prompt.
 
 ## Core Directive
 

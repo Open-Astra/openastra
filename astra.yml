@@ -49,7 +49,12 @@ quotas:
 # ── Policies ─────────────────────────────────────────────────────────
 
 approval:
-  requireApproval: [shell_execute, financial_action, agent_spawn]
+  # Always asks first. Replaces the built-in list.
+  requireApproval: [shell_execute, file_write, git_ops, run_tests, agent_spawn]
+  # Sending or changing anything in an outside service (Slack, email, Notion,
+  # GitHub, MCP tools, ...) also asks. "allow" turns that off, e.g. for agents
+  # that run unattended. To exempt single tools, list them in autoApprove.
+  outbound: ask
   autoApprove: [memory_write, memory_delete]
   timeoutMs: 300000
   defaultOnTimeout: deny

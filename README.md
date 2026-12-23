@@ -8,7 +8,7 @@
 
 Open Astra for teams who build on top of agents — 5-tier memory, hierarchical swarms, 10 inference providers, B2B operations platform, and a full REST API. Zero-config to start, production-ready when you need it.
 
-125 skills · 81 tools · 10 LLM providers · 9 channels · 5-tier memory · B2B operations platform · outcome billing · durable execution
+120 skills · 78 tools · 10 LLM providers · 9 channels · 5-tier memory · B2B operations platform · outcome billing · durable execution
 
 **Four ways to run:** zero-config `npx astra` (recommended), full-stack Docker Compose, standalone CLI, or multi-tenant API server.
 
@@ -37,7 +37,7 @@ See the [threat model](src/security/THREAT_MODEL.md) for trust boundaries, asset
 Not a chat assistant. An autonomous backend — one that can index a codebase, track decisions in a knowledge graph, spawn sub-agents for parallel research, enforce per-agent token budgets, survive a process crash, and integrate into a CI pipeline via REST API. Something you deploy once and build *on top of*, not a tool you run *alongside*.
 
 - **Memory**: 5-tier graph — ephemeral session messages, daily notes (7-day lookback), long-term profile, typed entity relationships with multi-hop traversal and temporal decay, procedural workflows that fire before the LLM sees the prompt, and a team-scoped workspace graph for shared knowledge. Teams write ADRs, runbooks, and standards into a structured knowledge base with semantic search.
-- **Context**: Assembled dynamically — embedding-aware message selection, content-aware token estimation, live skill context injection, cross-workspace memory sharing, and RRF fusion across Typesense and pgvector — so agents stay within token budgets without losing relevant history.
+- **Context**: Assembled dynamically — embedding-aware message selection, content-aware token estimation, live skill context injection, and RRF fusion across Typesense and pgvector — so agents stay within token budgets without losing relevant history.
 - **Orchestration**: Hierarchical swarms with dynamic role cards — a root agent decomposes tasks via a planner (using all available role types automatically), sub-agents write to a shared blackboard, conflicts trigger a debate protocol, and the root synthesizes. Each sub-agent's tool access is the intersection of parent and child allow lists — no privilege escalation.
 - **Infrastructure**: Multi-tenant API server with JWT auth, billing tiers, per-agent quota enforcement, self-healing, 198 versioned database migrations, distributed trace IDs across all agent events, per-user sliding-window rate limiting, and ordered graceful shutdown.
 - **B2B Operations**: Durable execution with checkpoint persistence, human-in-the-loop approval gates with risk scoring, SHA-256 hash-chained audit trail, signed skill registry with RSA verification, outcome-based billing (pay for results, not tokens), egress-only data plane with DLP, and tenant governance with RBAC and plan-based quotas.
@@ -132,11 +132,8 @@ quotas:
     maxConcurrent: 5
 
 approval:
-  requireApproval:
-    - shell_execute
-    - financial_action
-  autoApprove:
-    - memory_write
+  requireApproval: [shell_execute, file_write, git_ops]
+  outbound: ask           # sending or changing anything in an outside service asks first
 
 selfHealing:
   enabled: true
@@ -385,11 +382,8 @@ Agent Runtime
   ├── Persona Evolution(feedback-driven prompt optimization)
   ├── Debate Protocol  (conflict resolution with evidence witnesses)
   ├── Ethical Check    (post-generation ethical validation with configurable guidelines)
-  ├── Agent Therapy    (self-reflection journal, mood tracking, failure analysis)
   ├── Health Scorecard (agent reliability, efficiency, memory hygiene scoring)
-  ├── Evolution Engine (goal-driven quality/relevance feedback collection)
   ├── Agent Cloning    (versioning + lineage tracking)
-  ├── Agent Specialization Router (automatic work domain division for 10-15+ agent teams)
   └── Optimizer        (A/B testing + prompt tuning)
 
 Inference Layer (10 providers)
@@ -435,14 +429,12 @@ Memory Layer (5-tier + team)
   ├── Memory Propagation  → cross-tier promotion (daily→profile, daily→graph, graph→profile)
   ├── Consistency Check   → cross-tier contradiction detection with auto-fix
   ├── Relation Decay      → time-based graph edge weight decay with configurable half-life
-  ├── Session Branching   → git-style fork/diff/merge for memory state
   ├── Conflict-Free Merge → CRDT-inspired merge protocol for parallel branches
   ├── Scenario Engine     → what-if comparison engine via memory branch forking
   ├── Auto-Extract        → knowledge-graph extraction from conversations
   ├── Graph Schema Evolve → proposal/approve/reject workflow for graph entity/edge types
   ├── Summarizer          → daily/weekly memory rollups
   ├── Smart Context       → embedding-aware message selection (relevance over recency)
-  ├── Cross-Workspace     → memory sharing with permission controls
   ├── Context Bridge      → cross-session context carry-over (resume context across sessions)
   └── Memory Lifecycle    → automated cleanup cron jobs (expiry, dedup, compaction)
 
@@ -519,14 +511,12 @@ Observability
 Multi-Person Workflow
   ├── Real-Time Collab    → multi-user sessions with role-based permissions (owner/editor/viewer/agent)
   ├── Conflict-Free Merge → CRDT-inspired parallel branch merging with set-union semantics
-  ├── Team Memory         → cross-user learning propagation with auto-scan + dedup
-  ├── Agent Specialization→ domain registry preventing duplicate effort across 10-15+ agents
-  └── Provider Router     → cross-provider routing with cost/latency/quality scoring
+  └── Team Memory         → cross-user learning propagation with auto-scan + dedup
 
-Skills (125 built-in, auto-discovered)
+Skills (120 built-in, auto-discovered)
   └── src/skills/definitions/  → one directory per skill
 
-Tools (81 built-in)
+Tools (78 built-in)
   ├── memory-write, memory-search, memory-export
   ├── agent-spawn, model-inference
   ├── file-read, file-write, shell-execute, url-fetch
@@ -542,7 +532,7 @@ Tools (81 built-in)
   │
   │  Swarm & orchestration
   ├── code-review-swarm, swarm-observer, meta-controller
-  ├── blackboard-topics, debate-witnesses
+  ├── debate-witnesses
   │
   │  Memory management
   ├── memory-compress, memory-propagation, memory-budget
@@ -550,16 +540,16 @@ Tools (81 built-in)
   ├── contextual-boost, knowledge-inject
   │
   │  Session & scenario
-  ├── session-branch, scenario-engine, conflict-free-merge
+  ├── scenario-engine, conflict-free-merge
   │
   │  Multi-modal & routing
-  ├── multimodal-input, provider-router
+  ├── multimodal-input
   │
   │  Agent self-improvement
-  ├── ethical-check, agent-therapy, health-scorecard, evolution-feedback
+  ├── ethical-check, health-scorecard
   │
   │  Multi-person workflow
-  ├── team-memory-propagate, agent-specialization-router
+  ├── team-memory-propagate
   │
   │  Workspace
   ├── prompt-templates, graph-schema-evolution
@@ -671,17 +661,16 @@ src/
 │   ├── rag.ts        # Document upload, chunking, vector search
 │   ├── auto-extract.ts # Knowledge-graph extraction from text
 │   ├── summarizer.ts # Daily/weekly memory rollups
-│   ├── cross-workspace.ts # Memory sharing with permissions
 │   ├── procedural.ts # Learned workflows
 │   ├── pg-search.ts  # pgvector-based search
 │   ├── search.ts     # Typesense semantic search
 │   └── ... (50+ modules: pinning, decay, knowledge-graph-export, session-dedup,
-│            diff, ephemeral, branches, clustering, acl, conflict-detector,
-│            distillation, expiry, fact-extractor, federation, portable, and more)
+│            diff, ephemeral, branches, conflict-detector,
+│            distillation, expiry, fact-extractor, portable, and more)
 ├── plugins/          # Plugin system with hot-reload (+ real-time collaboration plugin)
 ├── scheduler/        # Cron-based task scheduling (10 jobs)
 ├── sessions/         # Session management, compaction, pruning
-├── skills/           # 125 built-in skills (auto-discovered)
+├── skills/           # 120 built-in skills (auto-discovered)
 │   ├── definitions/  # One directory per skill (incl. SEO ops + cloud health packs)
 │   └── signed-registry.ts # RSA-SHA256 skill package verification + supply-chain security
 ├── standalone/       # Standalone CLI mode + subcommand implementations
@@ -700,7 +689,7 @@ src/
 │   │                 #   audit trail (hash-chained), data plane (DLP), tenant governance (RBAC)
 ├── observability/    # 10 modules: agent replay, alert rules, tool timeline, cost anomaly,
 │   │                 #   latency heatmap, OpenTelemetry export, SLO monitor, dashboard SSE
-├── tools/            # 81 built-in tools
+├── tools/            # 78 built-in tools
 ├── utils/            # Shared utilities (logger)
 ├── webhooks/         # Webhook management and event dispatching
 ├── workflows/        # Durable execution engine + approval gate system
@@ -755,7 +744,7 @@ The core execution cycle (`src/agents/loop.ts`):
 1. **Resolve session** — find or create based on `{uid, surface, surfaceId}`
 2. **Persist user message** — stored in PostgreSQL
 3. **Compaction check** — if context too large, pre-flush durable memories then summarize older messages via LLM (archived to `message_archive` before deletion)
-4. **Assemble context** — SOUL.md prefix (5-min TTL hot-reload) + workspace files + system prompt + memory + live skill context + cross-workspace shared knowledge + history + tool schemas
+4. **Assemble context** — SOUL.md prefix (5-min TTL hot-reload) + workspace files + system prompt + memory + live skill context + history + tool schemas
 5. **Call inference** — provider-agnostic `InferenceClient.chat()` or `.chatStream()`
 6. **Tool loop** — partition calls into parallel reads + sequential writes, per-turn dedup cache (sha256 arg hash), long results (>500 chars) stored in `tool_outputs` table; max 5 rounds
 7. **Reflection pass** — on complex/error-heavy turns, a self-evaluation pass optionally triggers a revision inference call
@@ -776,11 +765,11 @@ For complex tasks, the **swarm system** auto-spawns a tree of specialized sub-ag
 
 1. **Plan** — root agent decomposes task into sub-tasks using a dynamically generated role menu (all registered `ROLE_CARDS` are listed automatically — adding a new role card makes it available to the planner without any prompt changes)
 2. **Spawn** — sub-agents instantiated from role cards with inherited budgets
-3. **Execute** — sub-agents write to a shared blackboard (with named topic channels)
+3. **Execute** — sub-agents write to a shared blackboard
 4. **Mediate** — conflicts trigger a debate protocol with evidence witnesses
 5. **Synthesize** — root agent assembles final output
 
-The **meta-controller** manages multiple concurrent swarms — monitoring resource allocation, rebalancing overloaded agents, and delegating overflow. The **agent specialization router** prevents duplicate effort across 10-15+ agent teams by maintaining a domain registry where agents claim non-overlapping work areas.
+The **meta-controller** manages multiple concurrent swarms — monitoring resource allocation, rebalancing overloaded agents, and delegating overflow.
 
 ## Advanced Features
 
@@ -797,14 +786,27 @@ selfHealing:
 
 ### Human-in-the-Loop Approvals
 
-Actions like `shell_execute`, `financial_action`, and `agent_spawn` can require approval before execution. Configurable timeout with deny-by-default:
+Two kinds of tool call wait for a person before they run:
+
+- **Listed tools** in `requireApproval`, such as shell commands and file writes.
+- **Anything that sends or changes data in an outside service**: Slack, Discord, SMS, email, calendar, Notion, GitHub, Jira, Linear, `git push`, webhooks, non-GET HTTP requests, GraphQL mutations, and MCP tools not marked read-only. Reading never asks. A GET request can still carry data out in its URL, so only give web tools to agents that need them.
 
 ```yaml
 approval:
-  requireApproval: [shell_execute, financial_action]
-  timeoutMs: 300000
-  defaultOnTimeout: deny
+  requireApproval: [shell_execute, file_write, git_ops]
+  outbound: ask                  # "allow" turns off the outside-service check
+  autoApprove: [slack_send]      # exempt single tools; "mcp:github:*" also works
+  timeoutMs: 300000              # no answer means no
 ```
+
+Where you answer:
+
+- **Chat channels** (Telegram, iMessage, WhatsApp, Signal, Discord, Slack, Google Chat, Teams, LINE, Viber): the agent shows the call and you reply "yes" or "no". Only the person who started the run can answer.
+- **Dashboard or API**: `GET /approvals`, then `POST /approvals/:id/approve` or `/reject`.
+- **CLI**: it asks at the terminal. Unattended scripts are denied unless `ASTRA_AUTO_APPROVE=true`.
+- **Email, GitHub, Linear and Twitter** can't approve from a reply, because senders can be forged or replies are public. Map the sender in `userMap` to use the dashboard, or exempt the tools.
+
+Scheduled agents have nobody to ask, so exempt the tools they need.
 
 ### Quota Enforcement
 
@@ -853,10 +855,6 @@ Git-style fork/diff/merge for the entire memory state. Users or agents fork memo
 ### Team Memory Propagation
 
 Cross-user learning propagation within workspaces. When one user's agent discovers something valuable, `team_memory_propagate` promotes it to shared workspace memory so all team members benefit. Supports auto-scan (finds promotable entries in personal memory), pull (retrieve relevant team learnings for a task), and retract (remove a previous promotion). Content-hash dedup prevents duplicates.
-
-### Agent Specialization Routing
-
-Automatic work domain division for multi-agent teams. When 10-15+ agents work on the same project, the specialization router maintains a domain registry — a live map of which agent owns which knowledge domain (e.g., "data-layer", "auth", "testing"). Agents check in before starting work, claim domains, and the router ensures non-overlapping assignments. Supports rebalancing across agents and task-based domain suggestions.
 
 ### Contextual Boosting for Memory Retrieval
 
@@ -999,38 +997,6 @@ GET /whisper-chain/session/:sessionId/whisper
 
 ## Memory & Knowledge
 
-### Memory ACLs
-
-Per-entry visibility controls: `private`, `workspace`, or `cross-workspace` with explicit UID allowlists:
-
-```bash
-PUT    /memory/acl   { memoryId, memoryTable, visibility, allowedUids? }
-GET    /memory/acl/:table/:memoryId
-DELETE /memory/acl/:table/:memoryId
-```
-
-### Memory Provenance
-
-Track the origin of every memory entry — which session, agent, tool, or document created it:
-
-```bash
-POST /memory/provenance   { memoryId, memoryTable, source, sessionId?, agentId?, toolName? }
-GET  /memory/provenance/:table/:memoryId
-GET  /memory/provenance/session/:sessionId
-GET  /memory/provenance/summary?windowDays=7
-```
-
-### Memory Versioning
-
-Immutable content snapshots for any memory entry. Roll back to any prior version:
-
-```bash
-POST   /memory/versions        { memoryId, memoryTable, content }
-GET    /memory/versions/:table/:memoryId
-GET    /memory/versions/:table/:memoryId/:version
-DELETE /memory/versions/:table/:memoryId/purge?keepLatest=10
-```
-
 ### Temporal Memory Queries
 
 Query memories by time range, bucket by day/week/month, and build timelines for entities:
@@ -1041,16 +1007,6 @@ GET /memory/temporal/timeline?uid=...&bucket=week
 GET /memory/temporal/entities/:name/timeline
 ```
 
-### Semantic Memory Clustering
-
-Group related memories via k-means centroid vectors. Clusters maintain member counts and similarity scores:
-
-```bash
-POST /memory/clusters          { label, centroidVector, description? }
-POST /memory/clusters/:id/members   { memoryId, memoryTable, similarity }
-GET  /memory/clusters/:id/members
-```
-
 ### Knowledge Distillation
 
 Compress repeated memory patterns into compact distilled facts with confidence scores and optional TTL expiry:
@@ -1059,26 +1015,6 @@ Compress repeated memory patterns into compact distilled facts with confidence s
 POST /knowledge-distillation   { uid, fact, category, confidence?, sourceCount?, expiresAt? }
 GET  /knowledge-distillation?uid=...&category=...&minConfidence=0.8
 GET  /knowledge-distillation/stats
-```
-
-### Memory Federation
-
-Sync memory facts across trusted workspace peers. Supports `read` and `read-write` trust levels with full sync logs:
-
-```bash
-POST  /memory/federation   { peerWorkspaceId, peerEndpoint, trustLevel? }
-GET   /memory/federation/:id/history
-PATCH /memory/federation/:id/status   { status: active|paused|revoked }
-```
-
-### Vector DB Export
-
-Export memory embeddings to external vector databases. Tracks job status and record counts:
-
-```bash
-POST  /vector-export   { target: "pinecone"|"weaviate"|"qdrant", targetConfig }
-GET   /vector-export
-PATCH /vector-export/:id   { status, recordsExported? }
 ```
 
 ### Memory L1 Cache
@@ -1102,7 +1038,7 @@ GET  /memory/schemas
 
 ## Skills System
 
-125 built-in skills auto-discovered from `src/skills/definitions/`. Skills register tools and inject prompt context into agents. Add a new skill by creating a directory with an `index.ts` exporting a `SkillDefinition`.
+120 built-in skills auto-discovered from `src/skills/definitions/`. Skills register tools and inject prompt context into agents. Add a new skill by creating a directory with an `index.ts` exporting a `SkillDefinition`.
 
 **`SkillDefinition` hooks:**
 - `getPromptContext()` — static instructions injected into the agent's system prompt
@@ -1113,7 +1049,7 @@ GET  /memory/schemas
 
 Engineering skills: `codebase` (indexing + semantic search), `test_runner` (auto-detect + run + generate), `team_knowledge` (workspace memory + knowledge base).
 
-Multi-agent skills: `code_review_swarm`, `swarm_management` (meta-controller + observer + topics + debate), `memory_management` (compress + propagate + budget + consistency + feedback + decay), `scenario_engine`, `ethical_alignment`, `agent_therapy`, `knowledge_injection`, `graph_evolution`, `health_scorecard`, `realtime_collab`, `evolution_engine`.
+Multi-agent skills: `code_review_swarm`, `swarm_management` (meta-controller + observer + debate), `memory_management` (compress + propagate + budget + consistency + feedback + decay), `scenario_engine`, `ethical_alignment`, `knowledge_injection`, `graph_evolution`, `health_scorecard`, `realtime_collab`.
 
 SEO Ops skills: `seo_site_audit` (crawl + meta/heading/image/link/structured data checks), `seo_keyword_rank` (SERP tracking with trends), `seo_content_gap` (competitor keyword analysis), `seo_schema_markup` (JSON-LD validation + generation), `seo_link_health` (broken link detection + backlink profiling).
 
@@ -1123,7 +1059,7 @@ Integration skills: `ga4` (Google Analytics 4 queries + realtime), `gmail` (emai
 
 ## Tool System
 
-81 built-in tools registered at import time via `registerTool()`:
+78 built-in tools registered at import time via `registerTool()`:
 
 | Tool | Purpose |
 |------|---------|
@@ -1157,7 +1093,6 @@ Integration skills: `ga4` (Google Analytics 4 queries + realtime), `gmail` (emai
 | `pdf-read` | PDF text extraction (pdf-parse) |
 | `clipboard` | System clipboard read/write |
 | `screenshot` | Platform-native screen capture |
-| `sports_data` | Live sports scores, standings, transactions, odds via ESPN + Odds API |
 | `sanity_publish` | Publish articles to Sanity.io CMS (markdown to Portable Text, content sanitization) |
 
 **Swarm & orchestration tools:**
@@ -1167,7 +1102,6 @@ Integration skills: `ga4` (Google Analytics 4 queries + realtime), `gmail` (emai
 | `code_review_swarm` | Autonomous multi-agent code review (security, perf, style, logic reviewers) |
 | `swarm_observe` | Read-only swarm monitoring (status, summary, alerts, timeline) |
 | `meta_controller` | Multi-swarm dashboard, resource allocation, rebalancing, overflow |
-| `blackboard_topic` | Named topic/channel pub/sub for selective swarm communication |
 | `debate_witness` | Evidence retrieval from memory tiers with citation formatting |
 
 **Memory management tools:**
@@ -1188,7 +1122,6 @@ Integration skills: `ga4` (Google Analytics 4 queries + realtime), `gmail` (emai
 
 | Tool | Purpose |
 |------|---------|
-| `session_branch` | Git-style session forking with memory diff/merge/abandon |
 | `scenario_engine` | What-if comparison engine via memory branch forking |
 | `conflict_free_merge` | CRDT-inspired merge for parallel branches (set-union + interactive resolution) |
 
@@ -1197,7 +1130,6 @@ Integration skills: `ga4` (Google Analytics 4 queries + realtime), `gmail` (emai
 | Tool | Purpose |
 |------|---------|
 | `team_memory_propagate` | Cross-user learning propagation with auto-scan, dedup, relevance scoring |
-| `agent_specialization_router` | Automatic work domain division (claim/release/rebalance/suggest) |
 | `prompt_templates` | Workspace-scoped template CRUD with {{variable}} interpolation |
 
 **Multi-modal, routing & agent self-improvement tools:**
@@ -1205,11 +1137,8 @@ Integration skills: `ga4` (Google Analytics 4 queries + realtime), `gmail` (emai
 | Tool | Purpose |
 |------|---------|
 | `multimodal_input` | Unified multi-modal input handler (image/audio/pdf/video routing) |
-| `provider_router` | Cross-provider routing with cost/latency/quality scoring matrix |
 | `ethical_check` | Post-generation ethical validation with configurable guidelines |
-| `agent_therapy` | Self-reflection journal, mood tracking, failure pattern analysis |
 | `health_scorecard` | Agent reliability, efficiency, memory hygiene scoring |
-| `evolution_feedback` | Goal-driven quality/relevance/helpfulness feedback collection |
 
 **Tool hot-reload:** In non-production environments, `createToolHotReloader()` watches the `src/tools/` directory and re-imports changed files on save (200ms debounce, `?v=` cache-busting). Stale registrations are unregistered first via `unregisterTool()`.
 
@@ -1453,6 +1382,14 @@ npm run dev
 - `SIGNAL_API_URL` / `SIGNAL_PHONE_NUMBER` — Enables Signal channel
 - `GOOGLE_CHAT_SERVICE_ACCOUNT_KEY` — Enables Google Chat channel
 - `BLUEBUBBLES_URL` / `BLUEBUBBLES_PASSWORD` — BlueBubbles (iMessage)
+- `<CHANNEL>_ALLOWED_SENDERS` — Platform user IDs that may message agents on that channel, comma-separated, e.g. `SLACK_ALLOWED_SENDERS=U012AB3CD`. Unset means nobody; `*` means anyone. Senders in a channel's `userMap` are always allowed
+- `REGISTRATION_ENABLED` — `true` opens signup to anyone, `false` closes it (default: only the first account can be created)
+- `HOST` — Bind address (default: `127.0.0.1`; the Docker image sets `0.0.0.0`)
+- `TOOL_RESULT_MAX_CHARS` — How much of one tool result the model sees (default: `8000`)
+- `SLACK_USER_TOKEN` — Lets agents search Slack as one user (`search:read`); the bot token can't search
+- `GMAIL_CLIENT_ID` / `GMAIL_CLIENT_SECRET` / `GMAIL_REFRESH_TOKEN` — Read-only access to your own inbox. Get the refresh token with `npm run gmail:auth`
+- `TOOL_APPROVAL_OUTBOUND` — `allow` lets agents send and change data in outside services without asking (default: `ask`)
+- `ASTRA_AUTO_APPROVE` — `true` skips approvals in the CLI and `npm run trigger`
 - `GATEWAY_URL` — Public URL for webhook registration
 - `DEFAULT_AGENT_ID` — Default agent for messaging channels
 - `GRPC_ENABLED` / `GRPC_PORT` — Enable gRPC inter-service transport

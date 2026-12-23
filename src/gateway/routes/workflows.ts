@@ -53,7 +53,6 @@ const CreateWorkflowBody = z.object({
 
 const RunWorkflowBody = z.object({
   input: z.record(z.string(), z.unknown()).default({}),
-  uid: z.string().min(1).optional(),
 });
 
 // ── Router ───────────────────────────────────────────────────────────
@@ -205,7 +204,7 @@ export function createWorkflowsRouter(): Router {
       }
 
       const definition = wfResult.rows[0].definition;
-      const uid = parsedBody.data.uid ?? (req as AuthenticatedRequest).uid ?? "system";
+      const uid = (req as AuthenticatedRequest).uid;
       const runId = randomUUID();
 
       // Insert run record

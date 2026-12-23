@@ -1,5 +1,7 @@
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
+import type { AuthenticatedRequest } from "../middleware/auth.js";
+import { requireRole } from "../middleware/rbac.js";
 import type { WorkspaceAwareRequest } from "../middleware/workspace.js";
 import { exportWorkspaceMemory, importMemoryBundle, type MemoryBundle } from "../../memory/portable.js";
 
@@ -15,7 +17,7 @@ export function createMemoryPortableRouter(): Router {
   const router = Router();
 
   // GET /export — export workspace memory as JSON bundle
-  router.get("/export", async (req: Request, res: Response) => {
+  router.get("/export", requireRole("owner"), async (req: Request, res: Response) => {
     const workspace = (req as WorkspaceAwareRequest).workspace;
     const workspaceId = workspace?.workspaceId;
     if (!workspaceId) {
@@ -24,7 +26,7 @@ export function createMemoryPortableRouter(): Router {
     }
 
     try {
-      const bundle = await exportWorkspaceMemory(workspaceId);
+      const bundle = await exportWorkspaceMemory(workspaceId, (req as AuthenticatedRequest).uid);
       res.json(bundle);
     } catch (err) {
       console.error("[memory-portable] Export:", err);
@@ -33,7 +35,7 @@ export function createMemoryPortableRouter(): Router {
   });
 
   // POST /import — import a memory bundle
-  router.post("/import", async (req: Request, res: Response) => {
+  router.post("/import", requireRole("owner"), async (req: Request, res: Response) => {
     const workspace = (req as WorkspaceAwareRequest).workspace;
     const workspaceId = workspace?.workspaceId;
     if (!workspaceId) {

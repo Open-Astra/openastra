@@ -1,3 +1,4 @@
+import { truncateToolResult } from "./tool-result-limit.js";
 import { createHash, randomUUID } from "node:crypto";
 import type { AgentConfig } from "./types.js";
 import type { SessionKey, MessageDoc } from "../sessions/types.js";
@@ -366,6 +367,7 @@ export async function* runAgentLoopStream(
     try {
       bus.emit("inference.request", {
         uid,
+        workspaceId,
         agentId: agentConfig.id,
         sessionId: session.id,
         provider: agentConfig.model.provider,
@@ -485,11 +487,12 @@ export async function* runAgentLoopStream(
             durationMs: 0,
             error: undefined,
           };
+          const repeated = wrapUntrustedToolOutput(tc.name, truncateToolResult(cachedContent).content);
           const toolMsg = await persistMessage(uid, session.id, {
             role: "tool",
-            content: cachedContent,
+            content: repeated,
             toolCallId: tc.id,
-            tokenEstimate: Math.ceil(cachedContent.length / 4),
+            tokenEstimate: Math.ceil(repeated.length / 4),
             timestamp: Date.now(),
           }, workspaceId);
           allMessages.push(toolMsg);
@@ -538,6 +541,7 @@ export async function* runAgentLoopStream(
 
         bus.emit("tool.executed", {
           uid,
+          workspaceId,
           agentId: agentConfig.id,
           sessionId: session.id,
           toolName: result.name,
@@ -547,10 +551,10 @@ export async function* runAgentLoopStream(
           timestamp: Date.now(),
         });
 
-        // Tool result truncation: store full content in tool_outputs if > 500 chars
-        let persistContent = result.content;
-        if (result.content.length > 500) {
-          persistContent = result.content.slice(0, 500) + " [truncated, full output stored]";
+        // Oversized results: the model sees the start, tool_outputs keeps the rest
+        const shown = truncateToolResult(result.content);
+        let persistContent = shown.content;
+        if (shown.truncated) {
           getPool().query(
             `INSERT INTO tool_outputs (session_id, tool_call_id, tool_name, full_content)
              VALUES ($1, $2, $3, $4)`,

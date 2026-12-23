@@ -8,13 +8,14 @@ import { runAgentLoopStream } from "../agents/loop-stream.js";
 import { authorizeAgentRun } from "./agent-access.js";
 import { trackTokenUsage } from "../billing/tracker.js";
 import { handleCommand } from "./commands.js";
+import { getDefaultAgentId } from "../channels/router.js";
 
 // ── Inbound Frame Schemas ───────────────────────────────────────────
 
 const MessageFrame = z.object({
   type: z.literal("message"),
   id: z.string(),
-  agentId: z.string().default("chad"),
+  agentId: z.string().default(() => getDefaultAgentId()),
   message: z.string().min(1).max(10000),
   surface: z.enum(["chat", "prop", "group"]).default("chat"),
   surfaceId: z.string().default("main"),

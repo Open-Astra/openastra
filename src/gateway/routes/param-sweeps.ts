@@ -5,7 +5,7 @@ import { getPool } from "../../config/postgres.js";
 import type { AuthenticatedRequest } from "../middleware/auth.js";
 import type { WorkspaceAwareRequest } from "../middleware/workspace.js";
 import { runParamSweep } from "../../agents/param-sweep.js";
-import { getAgentConfig } from "../../config/agents.js";
+import { authorizeAgentRun } from "../agent-access.js";
 import { getInferenceClientForAgent } from "../../inference/factory.js";
 
 // ── Parameter Sweep Routes ────────────────────────────────────────────
@@ -42,13 +42,12 @@ export function createParamSweepsRouter(): Router {
 
     const { agentId, testPrompt, parameterGrid } = parsed.data;
 
-    let agentConfig;
-    try {
-      agentConfig = getAgentConfig(agentId);
-    } catch {
-      res.status(404).json({ error: `Agent not found: ${agentId}` });
+    const access = await authorizeAgentRun((req as AuthenticatedRequest).uid, agentId, workspaceId);
+    if (!access.ok) {
+      res.status(access.status).json({ error: access.message });
       return;
     }
+    const agentConfig = access.config;
 
     const pool = getPool();
     const id = randomUUID();

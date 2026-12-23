@@ -1,12 +1,17 @@
 import { Router } from "express";
 import { z } from "zod";
 import { negotiateBestAgent, getAgentCapabilities } from "../../agents/capability-negotiator.js";
+import { listAgentsForWorkspace } from "../../agents/config-store.js";
 import { getAllAgentConfigs } from "../../config/agents.js";
+import type { WorkspaceAwareRequest } from "../middleware/workspace.js";
 
 const MatchBody = z.object({
   requiredTools: z.array(z.string()).default([]),
   requiredSkills: z.array(z.string()).default([]),
 });
+
+const visibleAgents = (req: unknown) =>
+  listAgentsForWorkspace(getAllAgentConfigs().values(), (req as WorkspaceAwareRequest).workspace?.workspaceId);
 
 export function createCapabilityMatchRouter(): Router {
   const router = Router();
@@ -18,7 +23,7 @@ export function createCapabilityMatchRouter(): Router {
       res.status(400).json({ error: body.error.issues });
       return;
     }
-    const result = await negotiateBestAgent(body.data.requiredTools, body.data.requiredSkills);
+    const result = negotiateBestAgent(await visibleAgents(req), body.data.requiredTools, body.data.requiredSkills);
     if (!result || result.missingTools.length > 0 || result.missingSkills.length > 0) {
       res.status(404).json({
         error: "No agent fully satisfies the required tools/skills",
@@ -29,29 +34,16 @@ export function createCapabilityMatchRouter(): Router {
     res.json(result);
   });
 
-  // GET /agents/:agentId/capabilities — get tools + skills for an agent
-  router.get("/agents/:agentId/capabilities", (req, res) => {
-    const { agentId } = req.params as { agentId: string };
-    try {
-      const caps = getAgentCapabilities(agentId);
-      res.json(caps);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      res.status(404).json({ error: msg });
-    }
+  // GET /agents/capabilities: the caller's agents with their capabilities
+  router.get("/agents/capabilities", async (req, res) => {
+    res.json({ agents: (await visibleAgents(req)).map(getAgentCapabilities) });
   });
 
-  // GET /agents/capabilities — list all agents with capabilities
-  router.get("/agents/capabilities", (_req, res) => {
-    const agents = Array.from(getAllAgentConfigs().values());
-    const result = agents.map((a) => {
-      try {
-        return getAgentCapabilities(a.id);
-      } catch {
-        return { agentId: a.id, tools: a.tools.allow, skills: a.skills ?? [] };
-      }
-    });
-    res.json({ agents: result });
+  // GET /agents/:agentId/capabilities: tools and skills of one agent
+  router.get("/agents/:agentId/capabilities", async (req, res) => {
+    const config = (await visibleAgents(req)).find((a) => a.id === req.params.agentId);
+    if (!config) { res.status(404).json({ error: "Agent not found" }); return; }
+    res.json(getAgentCapabilities(config));
   });
 
   return router;

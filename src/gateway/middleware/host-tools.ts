@@ -13,9 +13,11 @@ export const HOST_ACCESS_TOOLS: ReadonlySet<string> = new Set(
   [
     "shell_execute", "code_execute", "file_read", "file_write", "file_fetch",
     "file_browser", "patch_apply", "database_query", "sql_query", "browser",
-    "delegate_tool_call", "run_workflow", "run_parallel_steps",
+    "delegate_tool_call", "delegate_task", "run_workflow", "run_parallel_steps",
     "run_procedure", "run_tests", "git_ops", "memory_export", "memory_import",
     "markdown_to_pdf", "codebase_index", "approval_resolve",
+    // One person's own mailbox and Slack messages, read with the operator's login
+    "gmail_search", "gmail_read_thread", "slack_search",
   ].map(normalizeToolId),
 );
 

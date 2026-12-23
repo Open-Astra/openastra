@@ -1,4 +1,6 @@
+import { isPlatformAdmin } from "../middleware/platform-admin.js";
 import { Router } from "express";
+import type { AuthenticatedRequest } from "../middleware/auth.js";
 import { getToolStats, getToolHistogram } from "../../observability/tool-analytics.js";
 import { getAnomalyDetector } from "../../observability/tool-anomaly-detector.js";
 import { WorkspaceAwareRequest } from "../../gateway/middleware/workspace.js";
@@ -31,7 +33,10 @@ export function createToolAnalyticsRouter(): Router {
     const limit = req.query["limit"] !== undefined ? Number(req.query["limit"]) : 50;
     const normalizedLimit = Number.isFinite(limit) ? Math.max(1, Math.min(200, limit)) : 50;
 
-    const inMemoryAlerts = getAnomalyDetector()?.getRecentAlerts(normalizedLimit) ?? [];
+    // Alerts name users and agents across every tenant: callers see their own.
+    const uid = isPlatformAdmin(req) ? null : (req as unknown as AuthenticatedRequest).uid;
+    const inMemoryAlerts = (getAnomalyDetector()?.getRecentAlerts(normalizedLimit) ?? [])
+      .filter((a) => uid === null || a.uid === uid);
     if (inMemoryAlerts.length > 0) {
       res.json({ alerts: inMemoryAlerts });
       return;
@@ -49,9 +54,10 @@ export function createToolAnalyticsRouter(): Router {
                 metadata,
                 created_at AS "timestamp"
          FROM tool_anomaly_alerts
+         WHERE $2::text IS NULL OR uid = $2
          ORDER BY created_at DESC
          LIMIT $1`,
-        [normalizedLimit],
+        [normalizedLimit, uid],
       );
 
       res.json({

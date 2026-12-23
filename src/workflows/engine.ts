@@ -144,8 +144,14 @@ async function executeAgentStep(
   vars: Record<string, unknown>,
   resolveClient: ResolveClientFn,
 ): Promise<void> {
-  const { getAgentConfig } = await import("../config/agents.js");
-  const agentConfig = getAgentConfig(step.agentId);
+  const run = runStore.getStore();
+  if (!run?.uid) {
+    throw new Error(`Workflow agent step "${step.id}": no authenticated run context`);
+  }
+  const { authorizeAgentRun } = await import("../gateway/agent-access.js");
+  const access = await authorizeAgentRun(run.uid, step.agentId, run.workspaceId);
+  if (!access.ok) throw new Error(`Workflow agent step "${step.id}": ${access.message}`);
+  const agentConfig = access.config;
   const client = resolveClient(agentConfig);
 
   // Interpolate message with vars

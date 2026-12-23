@@ -3,6 +3,7 @@
 // Used by benchmarker and race mode where we need undecorated clients.
 
 import type { InferenceClient } from "./types.js";
+import { assertKeyedEndpointAllowed, guardUntrustedEndpoint, isTrustedInferenceEndpoint } from "./endpoint-policy.js";
 import { createGrokClient } from "./grok.js";
 import { createGroqClient } from "./groq.js";
 import { createOpenAIClient } from "./openai.js";
@@ -20,6 +21,7 @@ export function createPrimaryInferenceClient(
     case "grok": {
       const apiKey = process.env.GROK_API_KEY;
       if (!apiKey) throw new Error("GROK_API_KEY required for grok provider");
+      assertKeyedEndpointAllowed("grok", endpoint, "https://api.x.ai/v1");
       return createGrokClient(apiKey, endpoint ?? "https://api.x.ai/v1", modelId);
     }
     case "groq": {
@@ -44,7 +46,10 @@ export function createPrimaryInferenceClient(
     }
     case "ollama": {
       const ep = endpoint ?? process.env.OLLAMA_BASE_URL ?? "http://localhost:11434";
-      return createOllamaClient(modelId, ep);
+      const client = createOllamaClient(modelId, ep);
+      return endpoint && !isTrustedInferenceEndpoint(endpoint)
+        ? guardUntrustedEndpoint(client, "ollama", endpoint)
+        : client;
     }
     case "openrouter": {
       const apiKey = process.env.OPENROUTER_API_KEY;

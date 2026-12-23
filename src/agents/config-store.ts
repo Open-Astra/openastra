@@ -1,6 +1,6 @@
 import { getPool } from "../config/postgres.js";
 import type { AgentConfig } from "./types.js";
-import { registerAgentConfig, unregisterAgentConfig } from "../config/agents.js";
+import { getAllAgentConfigs, registerAgentConfig, unregisterAgentConfig } from "../config/agents.js";
 
 // ── Agent Config Store ──────────────────────────────────────────────
 // CRUD for dynamic agent configurations. Persists to Postgres and
@@ -12,6 +12,13 @@ export async function createAgentConfig(
   createdBy: string,
 ): Promise<void> {
   const pool = getPool();
+
+  // The runtime registry is keyed by id alone and astra.yml agents exist only
+  // there, so the insert below would not notice one: it would replace a global
+  // agent for every workspace.
+  if (getAllAgentConfigs().has(config.id)) {
+    throw new Error(`duplicate key: agent "${config.id}" already exists`);
+  }
 
   await pool.query(
     `INSERT INTO agent_configs
@@ -157,6 +164,17 @@ export async function resolveAgentForWorkspace(
 
   // No ownership and no grant → deny
   return null;
+}
+
+/** Agents a caller could run: global ones plus those their workspace owns or was granted. */
+export async function listAgentsForWorkspace(
+  agents: Iterable<AgentConfig>,
+  workspaceId: string | null | undefined,
+): Promise<AgentConfig[]> {
+  const resolved = await Promise.all(
+    Array.from(agents, (config) => resolveAgentForWorkspace(config.id, config, workspaceId)),
+  );
+  return resolved.flatMap((r) => (r ? [r.config] : []));
 }
 
 export async function updateAgentConfig(

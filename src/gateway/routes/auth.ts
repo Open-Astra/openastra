@@ -13,6 +13,7 @@ import {
 } from "../../auth/jwt.js";
 import {
   createUser,
+  hasLoginUsers,
   findUserByEmail,
   storeRefreshToken,
   revokeRefreshToken,
@@ -63,8 +64,9 @@ const RevokeBody = z.object({
 
 // ── Registration throttle ───────────────────────────────────────────
 // Registration is unauthenticated, so it is limited per client IP.
-// REGISTRATION_ENABLED=false turns self-service signup off entirely
-// (accounts are then created by the operator).
+// By default only the first account can be created: every signed-in user can run
+// the agents in astra.yml, and those agents hold the operator's credentials.
+// REGISTRATION_ENABLED=true opens signup to anyone, false closes it entirely.
 
 const REGISTER_WINDOW_MS = 60 * 60 * 1000;
 const REGISTER_MAX = Math.max(1, parseInt(process.env.REGISTRATION_RATE_LIMIT_PER_HOUR ?? "5", 10) || 5);
@@ -79,6 +81,18 @@ const registerCleanup = setInterval(() => {
   }
 }, 10 * 60_000);
 registerCleanup.unref();
+
+async function isRegistrationOpen(): Promise<boolean> {
+  const setting = process.env.REGISTRATION_ENABLED?.trim().toLowerCase();
+  if (setting === "true") return true;
+  if (setting === "false") return false;
+  try {
+    return !(await hasLoginUsers());
+  } catch (err) {
+    log.error("Could not check for existing users:", err);
+    return false;
+  }
+}
 
 function allowRegistration(ip: string): boolean {
   const now = Date.now();
@@ -108,7 +122,7 @@ export function createAuthRouter(): Router {
 
   // POST /auth/register
   router.post("/register", async (req: Request, res: Response) => {
-    if (process.env.REGISTRATION_ENABLED === "false") {
+    if (!(await isRegistrationOpen())) {
       res.status(403).json({ error: "Self-service registration is disabled" });
       return;
     }

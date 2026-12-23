@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
-import type { AuthenticatedRequest } from "../middleware/auth.js";
+import type { WorkspaceAwareRequest } from "../middleware/workspace.js";
+import { listAgentsForWorkspace } from "../../agents/config-store.js";
 import { routeToSpecialist } from "../../agents/specialization-router.js";
 import { getAllAgentConfigs } from "../../config/agents.js";
 
@@ -19,12 +20,11 @@ export function createRouteMessageRouter(): Router {
       return;
     }
 
-    // uid available from auth middleware if needed for filtering
-    void (req as unknown as AuthenticatedRequest).uid;
-
     try {
       const allConfigs = getAllAgentConfigs();
-      const agents = Array.from(allConfigs.values());
+      // Only agents this caller could run: global ones plus their workspace's.
+      const workspaceId = (req as unknown as WorkspaceAwareRequest).workspace?.workspaceId ?? null;
+      const agents = await listAgentsForWorkspace(allConfigs.values(), workspaceId);
 
       if (agents.length === 0) {
         res.status(404).json({ error: "No agents available for routing" });

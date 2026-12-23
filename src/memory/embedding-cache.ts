@@ -78,7 +78,7 @@ export async function setCachedEmbedding(text: string, embedding: number[]): Pro
   // Layer 2: Postgres — queue via batcher to coalesce writes within 100ms window
   // Fire-and-forget: the LRU already has the value, callers must not block on Postgres.
   void Promise.resolve()
-    .then(() => queueEmbeddingWrite(hash, embedding))
+    .then(() => queueEmbeddingWrite(hash, text.slice(0, 100), embedding))
     .catch((err: unknown) => {
       log.error("Embedding cache write failed:", err instanceof Error ? err.message : String(err));
     });

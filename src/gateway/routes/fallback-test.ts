@@ -1,3 +1,6 @@
+import type { AuthenticatedRequest } from "../middleware/auth.js";
+import type { WorkspaceAwareRequest } from "../middleware/workspace.js";
+import { authorizeAgentRun } from "../agent-access.js";
 import { Router } from "express";
 import { z } from "zod";
 import { createLogger } from "../../utils/logger.js";
@@ -18,9 +21,14 @@ export function createFallbackTestRouter(): Router {
     if (!body.success) { res.status(400).json({ error: body.error.issues }); return; }
 
     try {
-      const { getAgentConfig } = await import("../../config/agents.js");
       const { getInferenceClientForAgent } = await import("../../inference/factory.js");
-      const agentConfig = getAgentConfig(body.data.agentId);
+      const access = await authorizeAgentRun(
+        (req as unknown as AuthenticatedRequest).uid,
+        body.data.agentId,
+        (req as unknown as WorkspaceAwareRequest).workspace?.workspaceId,
+      );
+      if (!access.ok) { res.status(access.status).json({ error: access.message }); return; }
+      const agentConfig = access.config;
       const client = getInferenceClientForAgent(agentConfig);
 
       const start = Date.now();

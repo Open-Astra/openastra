@@ -13,6 +13,7 @@ import type { WorkspaceAwareRequest } from "./workspace.js";
 const log = createLogger("ownership");
 
 const OWNERSHIP_QUERIES = {
+  agentConfig: "SELECT 1 FROM agent_configs WHERE id = $1 AND workspace_id = $2",
   workQueue: "SELECT 1 FROM work_queues WHERE id = $1 AND workspace_id = $2",
   workQueueTask:
     `SELECT 1 FROM work_queue_tasks t
@@ -20,12 +21,14 @@ const OWNERSHIP_QUERIES = {
       WHERE t.id = $1 AND q.workspace_id = $2`,
   escalationChain: "SELECT 1 FROM escalation_chains WHERE id = $1 AND workspace_id = $2",
   escalationEvent: "SELECT 1 FROM escalation_events WHERE id = $1 AND workspace_id = $2",
-  vectorExportJob: "SELECT 1 FROM vector_export_jobs WHERE id = $1 AND workspace_id = $2",
   teamKbEntry: "SELECT 1 FROM team_kb_entries WHERE id = $1 AND workspace_id = $2",
   teamChannel: "SELECT 1 FROM team_topic_channels WHERE id = $1 AND workspace_id = $2",
   mentorshipPair: "SELECT 1 FROM mentorship_pairs WHERE id = $1 AND workspace_id = $2",
   consensusRound: "SELECT 1 FROM consensus_rounds WHERE id = $1 AND workspace_id = $2",
   pairSession: "SELECT 1 FROM pair_sessions WHERE id = $1 AND workspace_id = $2",
+  session: "SELECT 1 FROM sessions WHERE id = $1 AND workspace_id = $2",
+  debugSession: "SELECT 1 FROM debug_sessions WHERE id = $1 AND workspace_id = $2",
+  replayRecording: "SELECT 1 FROM agent_recordings WHERE id = $1 AND workspace_id = $2",
   taskGraphNode: "SELECT 1 FROM task_graph_nodes WHERE id = $1 AND workspace_id = $2",
 } as const;
 
@@ -38,6 +41,12 @@ export async function belongsToWorkspace(
 ): Promise<boolean> {
   const { rows } = await getPool().query(OWNERSHIP_QUERIES[kind], [id, workspaceId]);
   return rows.length > 0;
+}
+
+/** `record` if it belongs to the caller's workspace, otherwise null, so callers answer 404 either way. */
+export function ownedRecord<T extends { workspaceId: string }>(req: unknown, record: T | null | undefined): T | null {
+  const workspaceId = (req as WorkspaceAwareRequest).workspace?.workspaceId;
+  return record && workspaceId && record.workspaceId === workspaceId ? record : null;
 }
 
 /**

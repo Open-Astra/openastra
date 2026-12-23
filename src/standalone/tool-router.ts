@@ -69,7 +69,7 @@ const TOOL_GROUPS: ToolGroup[] = [
   },
   {
     triggers: ["model", "provider", "route", "ethic", "health", "scorecard", "evolution", "template", "prompt"],
-    tools: ["model_inference", "provider_router", "ethical_check", "health_scorecard", "evolution_feedback", "prompt_templates"],
+    tools: ["model_inference", "ethical_check", "health_scorecard", "prompt_templates"],
   },
 ];
 

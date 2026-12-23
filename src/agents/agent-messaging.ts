@@ -92,12 +92,13 @@ export async function getAgentInbox(
 }
 
 /** Mark a single message as read. */
-export async function markMessageRead(messageId: string): Promise<void> {
+export async function markMessageRead(messageId: string, workspaceId: string): Promise<boolean> {
   const pool = getPool();
-  await pool.query(
-    "UPDATE agent_messages SET read_at = now() WHERE id = $1 AND read_at IS NULL",
-    [messageId],
+  const { rowCount } = await pool.query(
+    "UPDATE agent_messages SET read_at = COALESCE(read_at, now()) WHERE id = $1 AND workspace_id = $2",
+    [messageId, workspaceId],
   );
+  return (rowCount ?? 0) > 0;
 }
 
 /** Get the conversation between two agents (messages in both directions). */

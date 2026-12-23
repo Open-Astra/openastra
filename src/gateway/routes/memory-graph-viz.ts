@@ -7,7 +7,6 @@ import type { WorkspaceAwareRequest } from "../middleware/workspace.js";
 import { getGraphVizData } from "../../memory/graph-viz.js";
 
 const QuerySchema = z.object({
-  uid: z.string().min(1),
   limit: z.coerce.number().int().min(1).max(1000).optional(),
   minWeight: z.coerce.number().min(0).max(10).optional(),
 });
@@ -15,7 +14,7 @@ const QuerySchema = z.object({
 export function createMemoryGraphVizRouter(): Router {
   const router = Router();
 
-  // GET /memory/graph-viz?uid=&limit=&minWeight=
+  // GET /memory/graph-viz?limit=&minWeight=
   router.get("/", async (req, res) => {
     const r = req as unknown as AuthenticatedRequest & WorkspaceAwareRequest;
     const workspaceId = r.workspace?.workspaceId ?? r.uid;
@@ -26,10 +25,10 @@ export function createMemoryGraphVizRouter(): Router {
       return;
     }
 
-    const { uid, limit, minWeight } = parsed.data;
+    const { limit, minWeight } = parsed.data;
 
     try {
-      const data = await getGraphVizData(workspaceId, uid, { limit, minWeight });
+      const data = await getGraphVizData(workspaceId, r.uid, { limit, minWeight });
       res.json(data);
     } catch (err) {
       console.error("[memory-graph-viz] Error:", err);

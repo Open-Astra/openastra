@@ -209,7 +209,3 @@ export function getFormedTeams(workspaceId: string): FormedTeam[] {
   }
   return teams.sort((a, b) => b.createdAt - a.createdAt);
 }
-
-export function getFormedTeam(teamId: string): FormedTeam | null {
-  return formedTeams.get(teamId) ?? null;
-}

@@ -12,6 +12,7 @@ import type { InferenceClient } from "../../inference/types.js";
 import type { SessionSurface } from "../../sessions/types.js";
 import { trackTokenUsage } from "../../billing/tracker.js";
 import { handleCommand } from "../commands.js";
+import { getDefaultAgentId } from "../../channels/router.js";
 import { getPresence } from "../presence.js";
 import { detectPromptInjection } from "../../security/prompt-injection.js";
 import { loadEnv } from "../../config/env.js";
@@ -24,14 +25,14 @@ import type { MessageInput } from "../../agents/message-input.js";
 const ChatRequestBody = z.object({
   message: z.string().min(1).max(10000),
   images: z.array(z.string().url()).max(5).optional(), // image URLs for vision models
-  agentId: z.string().default("chad"),
+  agentId: z.string().default(() => getDefaultAgentId()),
   surface: z.enum(["chat", "prop", "group"]).default("chat"),
   surfaceId: z.string().default("main"),
   webhookUrl: z.string().url().optional(), // session-scoped output webhook (28)
 });
 
 const ResetRequestBody = z.object({
-  agentId: z.string().default("chad"),
+  agentId: z.string().default(() => getDefaultAgentId()),
   surface: z.enum(["chat", "prop", "group"]).default("chat"),
   surfaceId: z.string().default("main"),
 });

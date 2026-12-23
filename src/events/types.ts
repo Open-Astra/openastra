@@ -15,6 +15,7 @@ export const MemoryWrittenEvent = z.object({
 
 export const ToolExecutedEvent = z.object({
   uid: z.string(),
+  workspaceId: z.string().optional(),
   agentId: z.string(),
   sessionId: z.string(),
   toolName: z.string(),
@@ -221,6 +222,7 @@ export const AgentMetricsEvent = z.object({
 
 export const InferenceRequestEvent = z.object({
   uid: z.string(),
+  workspaceId: z.string().optional(),
   agentId: z.string(),
   sessionId: z.string(),
   provider: z.string(),

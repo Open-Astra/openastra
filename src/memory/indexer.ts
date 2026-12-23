@@ -1,7 +1,9 @@
 import { uidFilter } from "./ts-filter.js";
 import { createHash } from "node:crypto";
+import { getPool } from "../config/postgres.js";
 import { getTypesense } from "../config/typesense.js";
 import { generateEmbedding, generateEmbeddings } from "./embeddings.js";
+import { indexMemoryChunk } from "./pg-search.js";
 import type { DailyMemoryDoc, MemoryProfile } from "./types.js";
 
 const COLLECTION = "memory_chunks";
@@ -83,6 +85,18 @@ export async function indexDailyMemory(
     .import(documents, { action: "upsert" });
 }
 
+function dailyChunkText(date: string, category: string, content: string): string {
+  return `[${date}] [${category}] ${content}`;
+}
+
+/** Remove a deleted daily entry from the Postgres search copy. */
+export async function deleteDailyChunk(uid: string, date: string, category: string, content: string): Promise<void> {
+  await getPool().query(
+    "DELETE FROM memory_chunks WHERE uid = $1 AND source = 'daily' AND content = $2",
+    [uid, dailyChunkText(date, category, content)],
+  );
+}
+
 // ── Index Single Daily Entry ────────────────────────────────────────
 // More efficient for real-time indexing — indexes just the new entry
 // instead of reprocessing the entire day.
@@ -99,8 +113,11 @@ export async function indexDailyEntry(
   // from auto-save, manual memory_write, and fact extraction all firing)
   if (isDuplicate(uid, content)) return;
 
+  const text = dailyChunkText(date, category, content);
+  // Postgres first: it is what search falls back to when Typesense is down.
+  await indexMemoryChunk(uid, text, "daily", date, category);
+
   const ts = getTypesense();
-  const text = `[${date}] [${category}] ${content}`;
   const embedding = await generateEmbedding(text);
 
   await ts
@@ -199,8 +216,10 @@ export async function indexSessionSummary(
   summary: string,
   timestamp: number,
 ): Promise<void> {
-  const ts = getTypesense();
   const text = `[session] ${summary}`;
+  await indexMemoryChunk(uid, text, "session");
+
+  const ts = getTypesense();
   const embedding = await generateEmbedding(text);
 
   await ts

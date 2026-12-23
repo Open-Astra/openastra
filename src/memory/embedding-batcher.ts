@@ -8,6 +8,7 @@ const MAX_BATCH_SIZE = 50;       // flush immediately if batch exceeds this
 
 interface PendingWrite {
   textHash: string;
+  textPreview: string;
   embedding: number[];
   resolve: () => void;
   reject: (err: unknown) => void;
@@ -30,13 +31,13 @@ async function flush(): Promise<void> {
 
     for (let i = 0; i < batch.length; i++) {
       const row = batch[i]!;
-      const base = i * 2;
-      placeholders.push(`($${base + 1}, $${base + 2}::vector)`);
-      values.push(row.textHash, `[${row.embedding.join(",")}]`);
+      const base = i * 3;
+      placeholders.push(`($${base + 1}, $${base + 2}, $${base + 3}::vector)`);
+      values.push(row.textHash, row.textPreview, `[${row.embedding.join(",")}]`);
     }
 
     await pool.query(
-      `INSERT INTO embedding_cache (text_hash, embedding)
+      `INSERT INTO embedding_cache (text_hash, text_preview, embedding)
        VALUES ${placeholders.join(", ")}
        ON CONFLICT (text_hash) DO NOTHING`,
       values,
@@ -59,9 +60,9 @@ function scheduledFlush(): void {
  * Queue an embedding write. Returns a promise that resolves when the batch is committed.
  * If the batch exceeds MAX_BATCH_SIZE, flushes immediately.
  */
-export function queueEmbeddingWrite(textHash: string, embedding: number[]): Promise<void> {
+export function queueEmbeddingWrite(textHash: string, textPreview: string, embedding: number[]): Promise<void> {
   return new Promise((resolve, reject) => {
-    pending.push({ textHash, embedding, resolve, reject });
+    pending.push({ textHash, textPreview, embedding, resolve, reject });
     if (pending.length >= MAX_BATCH_SIZE) {
       if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
       flush().catch(() => {});

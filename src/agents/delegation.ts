@@ -21,6 +21,7 @@ export async function delegateTask(
       message,
       agentId,
       uid,
+      workspaceId, // without it the job runs with no role checks
       callbackUrl: options?.callbackUrl,
       delegatedBy: options?.delegatedBy,
     },

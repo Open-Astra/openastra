@@ -1,3 +1,4 @@
+import { truncateToolResult } from "./tool-result-limit.js";
 import { createHash, randomUUID } from "node:crypto";
 import type { AgentConfig } from "./types.js";
 import type { SessionKey, MessageDoc } from "../sessions/types.js";
@@ -399,6 +400,7 @@ export async function runAgentLoop(
     try {
       bus.emit("inference.request", {
         uid,
+        workspaceId,
         agentId: agentConfig.id,
         sessionId: session.id,
         provider: agentConfig.model.provider,
@@ -586,6 +588,7 @@ export async function runAgentLoop(
           emitToolCallEnd(uid, agentConfig.id, session.id);
           bus.emit("tool.executed", {
             uid,
+            workspaceId,
             agentId: agentConfig.id,
             sessionId: session.id,
             toolName: result.name,
@@ -624,6 +627,7 @@ export async function runAgentLoop(
         emitToolCallEnd(uid, agentConfig.id, session.id);
         bus.emit("tool.executed", {
           uid,
+          workspaceId,
           agentId: agentConfig.id,
           sessionId: session.id,
           toolName: result.name,
@@ -655,10 +659,10 @@ export async function runAgentLoop(
         allToolResults.push(redactedResult);
         tracer.addToolCall(redactedResult.name, redactedResult.durationMs, redactedResult.error);
 
-        // Tool result truncation: store full content in tool_outputs if > 500 chars
-        let persistContent = redactedResult.content;
-        if (redactedResult.content.length > 500) {
-          persistContent = redactedResult.content.slice(0, 500) + " [truncated, full output stored]";
+        // Oversized results: the model sees the start, tool_outputs keeps the rest
+        const shown = truncateToolResult(redactedResult.content);
+        let persistContent = shown.content;
+        if (shown.truncated) {
           // Fire-and-forget insert into tool_outputs
           getPool().query(
             `INSERT INTO tool_outputs (session_id, tool_call_id, tool_name, full_content)

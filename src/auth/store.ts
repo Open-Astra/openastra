@@ -40,6 +40,14 @@ export async function createUser(
   return rows[0]!;
 }
 
+/** True once a real account exists. Rows auto-created for chat senders and system users cannot log in and do not count. */
+export async function hasLoginUsers(): Promise<boolean> {
+  const { rows } = await getPool().query(
+    "SELECT 1 FROM users WHERE password_hash LIKE '$2%' LIMIT 1",
+  );
+  return rows.length > 0;
+}
+
 export async function findUserByEmail(email: string): Promise<UserRecord | null> {
   const pool = getPool();
   const { rows } = await pool.query<UserRecord>(

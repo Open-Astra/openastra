@@ -32,6 +32,7 @@ export interface McpToolDescriptor {
   toolName: string;
   astraName: string;       // mcp:{serverName}:{toolName}
   description: string;
+  readOnly: boolean;       // the server says this tool only reads
   inputSchema: Record<string, unknown>;
 }
 
@@ -99,6 +100,7 @@ class McpClientManager {
           toolName: tool.name,
           astraName,
           description: tool.description ?? "",
+          readOnly: tool.annotations?.readOnlyHint === true,
           inputSchema: (tool.inputSchema as Record<string, unknown>) ?? { type: "object", properties: {} },
         });
       }

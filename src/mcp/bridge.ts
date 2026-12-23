@@ -67,6 +67,7 @@ export async function loadMcpServers(configs: McpServerConfig[]): Promise<void> 
       name: descriptor.astraName,
       description: `[MCP:${descriptor.serverName}] ${descriptor.description}`,
       parameters: schema as z.ZodObject<z.ZodRawShape>,
+      outbound: !descriptor.readOnly,
       async execute(params) {
         return mcpManager.callTool(descriptor.astraName, params as Record<string, unknown>);
       },

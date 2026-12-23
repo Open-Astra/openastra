@@ -25,6 +25,7 @@ export interface ToolDefinition<TParams = unknown, TResult = unknown> {
   dependsOn?: string[];                    // NEW: #14
   estimatedCostUsd?: number;               // NEW: #15 — cost per call
   requiresApproval?: boolean;              // Feature 15: requires human approval before execution
+  outbound?: boolean;                      // changes data in an outside service; see approval-policy.ts
 }
 
 // ── Tool Context ────────────────────────────────────────────────────

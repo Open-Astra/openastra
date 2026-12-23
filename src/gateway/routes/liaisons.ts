@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import type { WorkspaceAwareRequest } from "../middleware/workspace.js";
+import { ownedRecord } from "../middleware/ownership.js";
 import {
   createLiaison,
   getLiaisons,
@@ -54,7 +55,7 @@ export function createLiaisonsRouter(): Router {
   router.get("/liaisons/:id", async (req, res) => {
     const { id } = req.params as { id: string };
     try {
-      const liaison = await getLiaison(id);
+      const liaison = ownedRecord(req, await getLiaison(id));
       if (!liaison) { res.status(404).json({ error: "Liaison not found" }); return; }
       res.json(liaison);
     } catch (err) {
@@ -82,6 +83,7 @@ export function createLiaisonsRouter(): Router {
     if (!body.success) { res.status(400).json({ error: body.error.issues }); return; }
     const { id } = req.params as { id: string };
     try {
+      if (!ownedRecord(req, await getLiaison(id))) { res.status(404).json({ error: "Liaison not found" }); return; }
       const handoff = await recordHandoff(id, body.data.fromTeam, body.data.toTeam, body.data.summary);
       res.status(201).json(handoff);
     } catch (err) {
@@ -93,6 +95,7 @@ export function createLiaisonsRouter(): Router {
   router.get("/liaisons/:id/handoffs", async (req, res) => {
     const { id } = req.params as { id: string };
     try {
+      if (!ownedRecord(req, await getLiaison(id))) { res.status(404).json({ error: "Liaison not found" }); return; }
       const handoffs = await getLiaisonHandoffs(id);
       res.json({ handoffs });
     } catch (err) {

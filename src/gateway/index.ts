@@ -179,14 +179,8 @@ import { createCliquesRouter } from "./routes/cliques.js";
 import { createToolAnalyticsRouter } from "./routes/tool-analytics.js";
 import { createWhisperChainRouter } from "./routes/whisper-chain.js";
 // Batch 4: Memory & Knowledge
-import { createMemoryAclRouter } from "./routes/memory-acl.js";
-import { createMemoryProvenanceRouter } from "./routes/memory-provenance.js";
-import { createMemoryVersionsRouter } from "./routes/memory-versions.js";
 import { createMemoryTemporalRouter } from "./routes/memory-temporal.js";
-import { createMemoryClustersRouter } from "./routes/memory-clusters.js";
 import { createKnowledgeDistillationRouter } from "./routes/knowledge-distillation.js";
-import { createMemoryFederationRouter } from "./routes/memory-federation.js";
-import { createVectorExportRouter } from "./routes/vector-export.js";
 import { createMemoryL1CacheRouter } from "./routes/memory-l1-cache.js";
 import { createMemorySchemasRouter } from "./routes/memory-schemas.js";
 // Batch 5: Scheduled Tasks, Batch Inference, HTTP Pool
@@ -662,6 +656,7 @@ app.use("/", jwtAuth(), workspaceResolver(), createToolCacheRouter());
 app.use("/", createReadinessRouter());
 app.use("/health", createHealthDashboardRouter()); // no auth — for monitoring
 app.use("/", jwtAuth(), workspaceResolver(), createFallbackTestRouter());
+app.use("/inference/race", jwtAuth(), licenseGuard(), tokenBudget(), userRateLimit());
 app.use("/", jwtAuth(), workspaceResolver(), createRaceRouter());
 
 // Batch 3 (Wave 4): Observability
@@ -690,14 +685,8 @@ app.use("/cliques", jwtAuth(), workspaceResolver(), createCliquesRouter());
 app.use("/tool-analytics", jwtAuth(), workspaceResolver(), createToolAnalyticsRouter());
 app.use("/whisper-chain", jwtAuth(), workspaceResolver(), createWhisperChainRouter());
 // Batch 4: Memory & Knowledge
-app.use("/memory/acl", jwtAuth(), workspaceResolver(), createMemoryAclRouter());
-app.use("/memory/provenance", jwtAuth(), workspaceResolver(), createMemoryProvenanceRouter());
-app.use("/memory/versions", jwtAuth(), workspaceResolver(), createMemoryVersionsRouter());
 app.use("/memory/temporal", jwtAuth(), workspaceResolver(), createMemoryTemporalRouter());
-app.use("/memory/clusters", jwtAuth(), workspaceResolver(), createMemoryClustersRouter());
 app.use("/knowledge-distillation", jwtAuth(), workspaceResolver(), createKnowledgeDistillationRouter());
-app.use("/memory/federation", jwtAuth(), workspaceResolver(), createMemoryFederationRouter());
-app.use("/vector-export", jwtAuth(), workspaceResolver(), createVectorExportRouter());
 app.use("/memory/l1-cache", jwtAuth(), createMemoryL1CacheRouter());
 app.use("/memory/schemas", jwtAuth(), workspaceResolver(), createMemorySchemasRouter());
 
@@ -784,6 +773,7 @@ let httpServer: http.Server;
 let loadedPlugins: GatewayPlugin[] = [];
 let loadedSkills: SkillDefinition[] = [];
 let grpcServer: unknown;
+let typesenseRetry: NodeJS.Timeout | undefined;
 
 async function start() {
   // Run database migrations
@@ -894,8 +884,6 @@ async function start() {
       if (tgCfg.userMap) {
         const { setChannelUserMap } = await import("../channels/base.js");
         setChannelUserMap("telegram", tgCfg.userMap);
-      } else {
-        console.log("[gateway] telegram.userMap is falsy:", tgCfg.userMap, "keys:", Object.keys(tgCfg));
       }
     }
     if (yamlConfig.channels?.imessage) {
@@ -999,7 +987,25 @@ async function start() {
   }
 
   // Ensure data stores are ready before accepting traffic
-  await ensureMemoryCollection();
+  // Postgres is required; Typesense is not — without it memory search loses the
+  // keyword/vector index but chat keeps working, and /health reports degraded.
+  try {
+    await ensureMemoryCollection();
+  } catch (err) {
+    log.warn(
+      `Typesense unreachable at ${env.typesenseHost}:${env.typesensePort} (${err instanceof Error ? err.message : String(err)}). ` +
+      "Starting without memory search; retrying every 30s.",
+    );
+    typesenseRetry = setInterval(() => {
+      ensureMemoryCollection()
+        .then(() => {
+          clearInterval(typesenseRetry);
+          log.active("Typesense", "connected — memory search enabled");
+        })
+        .catch(() => { /* still down */ });
+    }, 30_000);
+    typesenseRetry.unref();
+  }
   await ensureGraphSchema();
 
   // Shared context for plugins and skills
@@ -1213,10 +1219,10 @@ async function start() {
     });
   }
 
-  httpServer.listen(env.port, () => {
+  httpServer.listen(env.port, env.host, () => {
     printBanner();
     divider();
-    log.connection("HTTP", `http://localhost:${env.port}`);
+    log.connection("HTTP", `http://${env.host}:${env.port}`);
     log.connection("WebSocket", `ws://localhost:${env.port}/ws`);
     log.connection("PostgreSQL", `${env.pgUseSocket ? "socket" : `${env.pgHost}:${env.pgPort}`}/${env.pgDatabase}`);
     log.connection("Typesense", `${env.typesenseHost}:${env.typesensePort}`);
@@ -1281,6 +1287,8 @@ async function start() {
 
 async function shutdown(signal: string) {
   log.warn(`${signal} received — shutting down gracefully...`);
+
+  clearInterval(typesenseRetry);
 
   // Stop MCP server connections
   await stopMcpServers();

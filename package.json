@@ -18,6 +18,7 @@
     "cli": "tsx --env-file .env src/standalone/cli.ts",
     "cli:dev": "tsx watch --env-file .env src/standalone/cli.ts",
     "setup": "tsx src/standalone/setup.ts",
+    "gmail:auth": "tsx --env-file .env scripts/gmail-auth.ts",
     "costs": "tsx src/standalone/costs.ts",
     "doctor": "tsx src/standalone/doctor.ts",
     "trigger": "tsx --env-file .env src/standalone/trigger-agent.ts",
