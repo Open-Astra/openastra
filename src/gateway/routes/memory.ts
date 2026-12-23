@@ -7,7 +7,7 @@ import {
   updateProfile,
   loadRecentDailyMemory,
 } from "../../memory/store.js";
-import { indexProfile, indexDailyMemory } from "../../memory/indexer.js";
+import { deleteDailyChunk, indexProfile, indexDailyMemory } from "../../memory/indexer.js";
 import { searchMemory } from "../../memory/search.js";
 import type { DailyMemoryDoc } from "../../memory/types.js";
 
@@ -174,16 +174,21 @@ export function createMemoryRouter(): Router {
         return;
       }
 
-      entries.splice(entryIndex, 1);
+      const [removed] = entries.splice(entryIndex, 1);
       const now = Date.now();
 
       await pool.query(
         "UPDATE daily_memory SET entries = $1::jsonb, updated_at = NOW() WHERE user_id = $2 AND date = $3",
         [JSON.stringify(entries), uid, date],
       );
+      if (removed) await deleteDailyChunk(uid, date, removed.category, removed.content);
 
       const doc: DailyMemoryDoc = { date, entries, updatedAt: now };
-      await indexDailyMemory(uid, doc);
+      // The entry is already gone from Postgres; a search-index outage must not
+      // report the delete as failed.
+      await indexDailyMemory(uid, doc).catch((err: unknown) => {
+        console.error("[memory] Reindex after delete failed:", err);
+      });
 
       res.status(204).send();
     } catch (err) {

@@ -1,5 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
+import { getPool } from "../../config/postgres.js";
+import type { AuthenticatedRequest } from "../middleware/auth.js";
 import {
   setEphemeral,
   getEphemeral,
@@ -15,6 +17,20 @@ const SetBody = z.object({
 
 export function createEphemeralMemoryRouter(): Router {
   const router = Router();
+
+  // Session memory is only for the person whose session it is.
+  router.param("sessionId", async (req, res, next, sessionId: string) => {
+    try {
+      const owned = z.string().uuid().safeParse(sessionId).success && (await getPool().query(
+        "SELECT 1 FROM sessions WHERE id = $1 AND user_id = $2",
+        [sessionId, (req as unknown as AuthenticatedRequest).uid],
+      )).rows.length > 0;
+      if (!owned) { res.status(404).json({ error: "Session not found" }); return; }
+      next();
+    } catch (err) {
+      next(err);
+    }
+  });
 
   router.get("/sessions/:sessionId/ephemeral", async (req, res) => {
     const { sessionId } = req.params as { sessionId: string };

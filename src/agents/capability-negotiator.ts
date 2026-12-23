@@ -2,6 +2,7 @@
 // Finds the best agent for a given set of required tools / skills.
 
 import { getAllAgentConfigs } from "../config/agents.js";
+import type { AgentConfig } from "./types.js";
 import { getSkillToolNames } from "../skills/registry.js";
 
 export interface AgentCapabilities {
@@ -13,11 +14,7 @@ export interface AgentCapabilities {
 /**
  * Return the capabilities (merged tool + skill tool names) for an agent.
  */
-export function getAgentCapabilities(agentId: string): AgentCapabilities {
-  const agents = Array.from(getAllAgentConfigs().values());
-  const config = agents.find((a) => a.id === agentId);
-  if (!config) throw new Error(`Unknown agent: ${agentId}`);
-
+export function getAgentCapabilities(config: AgentConfig): AgentCapabilities {
   const skillTools: string[] = [];
   for (const skillId of config.skills ?? []) {
     try {
@@ -28,7 +25,7 @@ export function getAgentCapabilities(agentId: string): AgentCapabilities {
   }
 
   return {
-    agentId,
+    agentId: config.id,
     tools: [...new Set([...config.tools.allow, ...skillTools])],
     skills: config.skills ?? [],
   };
@@ -46,20 +43,15 @@ export interface NegotiationResult {
  * Returns the agent whose allow-list is the closest superset of the requirements
  * (fewest extra tools = most specific match). Returns null if no agent qualifies.
  */
-export async function negotiateBestAgent(
+export function negotiateBestAgent(
+  agents: AgentConfig[],
   requiredTools: string[],
   requiredSkills: string[],
-): Promise<NegotiationResult | null> {
-  const agents = Array.from(getAllAgentConfigs().values());
+): NegotiationResult | null {
   const candidates: NegotiationResult[] = [];
 
   for (const config of agents) {
-    let caps: AgentCapabilities;
-    try {
-      caps = getAgentCapabilities(config.id);
-    } catch {
-      continue;
-    }
+    const caps = getAgentCapabilities(config);
 
     const toolSet = new Set(caps.tools);
     const skillSet = new Set(caps.skills);
@@ -91,12 +83,7 @@ export function findAgentsWithTool(toolName: string): string[] {
   const result: string[] = [];
 
   for (const config of agents) {
-    let caps: AgentCapabilities;
-    try {
-      caps = getAgentCapabilities(config.id);
-    } catch {
-      continue;
-    }
+    const caps = getAgentCapabilities(config);
 
     if (caps.tools.includes(toolName)) {
       result.push(config.id);

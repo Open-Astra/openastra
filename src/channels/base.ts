@@ -13,6 +13,7 @@ import { resetSession } from "../sessions/store.js";
 import { trackTokenUsage } from "../billing/tracker.js";
 import { getChannelAgentMapping, getDefaultAgentId } from "./router.js";
 import { getPool } from "../config/postgres.js";
+import { isSenderAllowed } from "./sender-allowlist.js";
 import { info as logInfo, error as logError, dim as logDim } from "../utils/logger.js";
 
 // ── Channel Types ──────────────────────────────────────────────────
@@ -216,6 +217,14 @@ export async function handleIncomingMessage(
 
   const text = msg.text.trim();
   const uid = channelUid(msg);
+
+  // Before anything else, slash commands included. Senders the operator mapped
+  // to an internal user (channels.*.userMap) are trusted by that mapping.
+  const hasAccount = _channelUserMap.has(`${msg.channel}:${msg.senderId}`);
+  if (!hasAccount && !isSenderAllowed(msg.channel, msg.senderId)) {
+    logInfo(msg.channel, `Ignored message from ${msg.senderId}: not on the ${msg.channel} allowed senders list`);
+    return;
+  }
 
   // Resolve which agent handles this chat
   const agentId = await resolveAgentForChat(msg);

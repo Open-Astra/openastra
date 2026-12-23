@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import type { WorkspaceAwareRequest } from "../middleware/workspace.js";
+import { ownedRecord } from "../middleware/ownership.js";
 import {
   getUnresolvedConflicts,
   getConflict,
@@ -30,7 +31,7 @@ export function createConflictsRouter(): Router {
 
   // GET /conflicts/:id — get conflict details
   router.get("/:id", (req: Request, res: Response) => {
-    const conflict = getConflict(req.params.id as string);
+    const conflict = ownedRecord(req, getConflict(req.params.id as string));
     if (!conflict) {
       res.status(404).json({ error: "Conflict not found" });
       return;
@@ -40,7 +41,7 @@ export function createConflictsRouter(): Router {
 
   // POST /conflicts/:id/resolve — manually resolve with strategy
   router.post("/:id/resolve", async (req: Request, res: Response) => {
-    const conflict = getConflict(req.params.id as string);
+    const conflict = ownedRecord(req, getConflict(req.params.id as string));
     if (!conflict) {
       res.status(404).json({ error: "Conflict not found" });
       return;

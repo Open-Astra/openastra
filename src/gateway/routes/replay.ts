@@ -1,3 +1,4 @@
+import { requireOwned } from "../middleware/ownership.js";
 import { Router } from "express";
 import { z } from "zod";
 import { clampLimit } from "../middleware/validation.js";
@@ -114,9 +115,9 @@ export function createReplayRouter(): Router {
   });
 
   // GET /:id/replays — list replay runs for a recording
-  router.get("/:id/replays", async (req, res) => {
+  router.get("/:id/replays", requireOwned("replayRecording"), async (req, res) => {
     try {
-      const runs = await listReplayRuns(req.params.id!);
+      const runs = await listReplayRuns(req.params.id as string);
       return res.json(runs);
     } catch (err) {
       return res.status(500).json({ error: String(err) });

@@ -1,9 +1,11 @@
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import type { WorkspaceAwareRequest } from "../middleware/workspace.js";
-import { getAgentConfig } from "../../config/agents.js";
+import type { AuthenticatedRequest } from "../middleware/auth.js";
+import { authorizeAgentRun } from "../agent-access.js";
 import { getInferenceClientForAgent } from "../../inference/factory.js";
 import { runStructuredDebate } from "../../agents/debate.js";
+import type { AgentConfig } from "../../agents/types.js";
 import { getPool } from "../../config/postgres.js";
 
 const StartDebateBody = z.object({
@@ -34,9 +36,17 @@ export function createDebateRouter(): Router {
     const { topic, agentAId, agentBId, judgeAgentId } = parsed.data;
 
     try {
-      const agentAConfig = getAgentConfig(agentAId);
-      const agentBConfig = getAgentConfig(agentBId);
-      const judgeConfig = getAgentConfig(judgeAgentId);
+      const uid = (req as AuthenticatedRequest).uid;
+      const configs = [];
+      for (const id of [agentAId, agentBId, judgeAgentId]) {
+        const access = await authorizeAgentRun(uid, id, workspaceId);
+        if (!access.ok) {
+          res.status(access.status).json({ error: access.message });
+          return;
+        }
+        configs.push(access.config);
+      }
+      const [agentAConfig, agentBConfig, judgeConfig] = configs as [AgentConfig, AgentConfig, AgentConfig];
 
       const clientA = getInferenceClientForAgent(agentAConfig);
       const clientB = getInferenceClientForAgent(agentBConfig);

@@ -14,6 +14,7 @@ import {
   getSnapshot,
 } from "../../agents/debugger.js";
 import type { Breakpoint, DebugPhase } from "../../agents/debugger.js";
+import { requireOwned } from "../middleware/ownership.js";
 import type { WorkspaceAwareRequest } from "../middleware/workspace.js";
 import type { AuthenticatedRequest } from "../middleware/auth.js";
 
@@ -157,13 +158,13 @@ export function createAgentDebuggerRouter(): Router {
   });
 
   // POST /:id/snapshots — capture a snapshot
-  router.post("/:id/snapshots", async (req, res) => {
+  router.post("/:id/snapshots", requireOwned("debugSession"), async (req, res) => {
     try {
       const parsed = SnapshotBody.safeParse(req.body);
       if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
 
       const snapshot = await captureSnapshot(
-        req.params.id!,
+        req.params.id as string,
         parsed.data.turn,
         parsed.data.phase as DebugPhase,
         parsed.data,
@@ -175,10 +176,10 @@ export function createAgentDebuggerRouter(): Router {
   });
 
   // GET /:id/snapshots — list snapshots for a debug session
-  router.get("/:id/snapshots", async (req, res) => {
+  router.get("/:id/snapshots", requireOwned("debugSession"), async (req, res) => {
     try {
       const turn = req.query["turn"] ? Number(req.query["turn"]) : undefined;
-      const snapshots = await getSnapshots(req.params.id!, turn);
+      const snapshots = await getSnapshots(req.params.id as string, turn);
       return res.json(snapshots);
     } catch (err) {
       return res.status(500).json({ error: String(err) });
@@ -188,8 +189,10 @@ export function createAgentDebuggerRouter(): Router {
   // GET /snapshots/:snapshotId — get a single snapshot
   router.get("/snapshots/:snapshotId", async (req, res) => {
     try {
+      const { workspaceId } = (req as unknown as WorkspaceAwareRequest).workspace;
       const snapshot = await getSnapshot(req.params.snapshotId!);
-      if (!snapshot) return res.status(404).json({ error: "not found" });
+      const owned = snapshot && workspaceId && (await getDebugSession(snapshot.debugSessionId, workspaceId));
+      if (!owned) return res.status(404).json({ error: "not found" });
       return res.json(snapshot);
     } catch (err) {
       return res.status(500).json({ error: String(err) });

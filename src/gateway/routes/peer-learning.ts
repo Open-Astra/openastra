@@ -66,7 +66,8 @@ export function createPeerLearningRouter(): Router {
   router.post("/peer-learning/:id/apply", (req, res) => {
     const id = req.params["id"];
     if (!id) { res.status(400).json({ error: "ID required" }); return; }
-    markLearningApplied(id);
+    const workspaceId = (req as unknown as WorkspaceAwareRequest).workspace.workspaceId;
+    if (!workspaceId || !markLearningApplied(workspaceId, id)) { res.status(404).json({ error: "Not found" }); return; }
     res.json({ applied: true });
   });
 

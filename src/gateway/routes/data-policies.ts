@@ -1,3 +1,4 @@
+import { requireRole } from "../middleware/rbac.js";
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import type { WorkspaceAwareRequest } from "../middleware/workspace.js";
@@ -51,7 +52,7 @@ export function createDataPoliciesRouter(): Router {
   });
 
   // PUT / — upsert data policy for workspace
-  router.put("/", async (req: Request, res: Response) => {
+  router.put("/", requireRole("editor"), async (req: Request, res: Response) => {
     const workspace = (req as WorkspaceAwareRequest).workspace;
     const workspaceId = workspace?.workspaceId;
     if (!workspaceId) {

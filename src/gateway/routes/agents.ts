@@ -90,7 +90,7 @@ const UpdateAgentBody = z.object({
 // ── Agents Router ───────────────────────────────────────────────────
 
 /** Reject caller-supplied model endpoints (key exfiltration / SSRF). */
-async function rejectUnsafeEndpoint(
+export async function rejectUnsafeEndpoint(
   req: Request,
   res: Response,
   model: { provider: string; endpoint?: string | null } | undefined,
@@ -107,7 +107,7 @@ async function rejectUnsafeEndpoint(
  * opted in with ALLOW_TENANT_HOST_TOOLS=true. Skills are expanded first —
  * a skill is just another way of granting its tools.
  */
-function rejectHostTools(
+export function rejectHostTools(
   req: Request,
   res: Response,
   tools: { allow: string[] } | undefined,

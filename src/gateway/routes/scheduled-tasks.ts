@@ -10,7 +10,7 @@ import {
   markTaskRun,
 } from "../../agents/scheduled-tasks.js";
 import { runAgentLoop } from "../../agents/loop.js";
-import { getAgentConfig } from "../../config/agents.js";
+import { authorizeAgentRun } from "../agent-access.js";
 import { getInferenceClientForAgent } from "../../inference/factory.js";
 
 const CreateTaskBody = z.object({
@@ -107,13 +107,12 @@ export function createScheduledTasksRouter(): Router {
       }
 
       // Resolve agent and run
-      let agentConfig;
-      try {
-        agentConfig = getAgentConfig(task.agentId);
-      } catch {
-        res.status(404).json({ error: `Agent not found: ${task.agentId}` });
+      const access = await authorizeAgentRun(uid, task.agentId, workspaceId);
+      if (!access.ok) {
+        res.status(access.status).json({ error: access.message });
         return;
       }
+      const agentConfig = access.config;
 
       const client = getInferenceClientForAgent(agentConfig);
       const result = await runAgentLoop(

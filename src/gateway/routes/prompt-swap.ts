@@ -1,6 +1,8 @@
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import type { WorkspaceAwareRequest } from "../middleware/workspace.js";
+import { requireRole } from "../middleware/rbac.js";
+import { requireOwned } from "../middleware/ownership.js";
 import { setPromptOverride, clearPromptOverride } from "../../agents/prompt-hot-swap.js";
 
 const PromptOverrideBody = z.object({
@@ -11,8 +13,10 @@ const PromptOverrideBody = z.object({
 export function createPromptSwapRouter(): Router {
   const router = Router();
 
+  // Overrides apply to everyone who runs the agent, so only editors of the
+  // workspace that owns it may set them. astra.yml agents have no owner here.
   // POST /agents/:id/prompt-override — set a live prompt override with TTL
-  router.post("/:id/prompt-override", async (req: Request, res: Response) => {
+  router.post("/:id/prompt-override", requireRole("editor"), requireOwned("agentConfig"), async (req: Request, res: Response) => {
     const workspace = (req as WorkspaceAwareRequest).workspace;
     const workspaceId = workspace?.workspaceId;
     if (!workspaceId) {
@@ -38,7 +42,7 @@ export function createPromptSwapRouter(): Router {
   });
 
   // DELETE /agents/:id/prompt-override — clear the live prompt override
-  router.delete("/:id/prompt-override", (req: Request, res: Response) => {
+  router.delete("/:id/prompt-override", requireRole("editor"), requireOwned("agentConfig"), (req: Request, res: Response) => {
     const workspace = (req as WorkspaceAwareRequest).workspace;
     const workspaceId = workspace?.workspaceId;
     if (!workspaceId) {

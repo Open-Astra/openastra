@@ -1,3 +1,4 @@
+import { platformAdmin } from "../middleware/platform-admin.js";
 import { Router } from "express";
 import { z } from "zod";
 import {
@@ -26,7 +27,7 @@ export function createMemoryL1CacheRouter(): Router {
     cache: z.enum(["daily", "graph", "profile", "all"]).optional(),
   });
 
-  router.delete("/invalidate", (req, res) => {
+  router.delete("/invalidate", platformAdmin(), (req, res) => {
     try {
       const parsed = InvalidateBody.safeParse(req.body);
       if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });

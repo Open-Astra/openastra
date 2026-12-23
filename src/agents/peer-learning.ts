@@ -140,12 +140,10 @@ export function getLearningOpportunities(
 }
 
 /** Mark a learning opportunity as applied. */
-export function markLearningApplied(opportunityId: string): void {
-  for (const entries of store.values()) {
-    const entry = entries.find((o) => o.id === opportunityId);
-    if (entry) {
-      entry.applied = true;
-      return;
-    }
-  }
+/** False when the workspace has no such opportunity. */
+export function markLearningApplied(workspaceId: string, opportunityId: string): boolean {
+  const entry = getLearningOpportunities(workspaceId).find((o) => o.id === opportunityId);
+  if (!entry) return false;
+  entry.applied = true;
+  return true;
 }

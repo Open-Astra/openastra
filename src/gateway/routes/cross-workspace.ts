@@ -1,3 +1,4 @@
+import { requireRole } from "../middleware/rbac.js";
 import { Router } from "express";
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
@@ -35,7 +36,7 @@ export function createCrossWorkspaceRouter(): Router {
   });
 
   // POST /cross-workspace/grants — grant another workspace access to your agent
-  router.post("/cross-workspace/grants", async (req, res) => {
+  router.post("/cross-workspace/grants", requireRole("editor"), async (req, res) => {
     const body = GrantBody.safeParse(req.body);
     if (!body.success) { res.status(400).json({ error: body.error.issues }); return; }
 

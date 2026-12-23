@@ -1,3 +1,4 @@
+import { requireRole } from "../middleware/rbac.js";
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import type { WorkspaceAwareRequest } from "../middleware/workspace.js";
@@ -38,7 +39,7 @@ export function createBudgetRouter(): Router {
   });
 
   // POST /budget — create/update budget
-  router.post("/", async (req: Request, res: Response) => {
+  router.post("/", requireRole("editor"), async (req: Request, res: Response) => {
     const workspace = (req as WorkspaceAwareRequest).workspace;
     const workspaceId = workspace?.workspaceId;
     if (!workspaceId) {

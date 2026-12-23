@@ -5,6 +5,7 @@ import { AgentConfig } from "../../agents/types.js";
 import { createAgentConfig } from "../../agents/config-store.js";
 import { createWorkspace } from "../../workspaces/store.js";
 import { listUserWorkspaces } from "../../workspaces/store.js";
+import { rejectHostTools, rejectUnsafeEndpoint } from "./agents.js";
 
 // ── Request Validation ──────────────────────────────────────────────
 
@@ -30,10 +31,17 @@ export function createOnboardingRouter(): Router {
 
     const { workspaceName, agents } = parsed.data;
 
+    // Same limits as POST /agents
+    for (const agent of agents) {
+      if (await rejectUnsafeEndpoint(req, res, agent.model)) return;
+      if (rejectHostTools(req, res, agent.tools, agent.skills)) return;
+    }
+
     try {
       // Find or create the user's default workspace
       let workspaceId: string;
-      const existingWorkspaces = await listUserWorkspaces(uid);
+      const existingWorkspaces = (await listUserWorkspaces(uid))
+        .filter((w) => w.role === "owner" || w.role === "admin");
 
       if (existingWorkspaces.length > 0) {
         workspaceId = existingWorkspaces[0]!.workspaceId;

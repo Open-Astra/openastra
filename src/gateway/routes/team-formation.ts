@@ -1,7 +1,7 @@
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import type { WorkspaceAwareRequest } from "../middleware/workspace.js";
-import { formTeam, getFormedTeams, getFormedTeam } from "../../agents/team-formation.js";
+import { formTeam, getFormedTeams } from "../../agents/team-formation.js";
 
 // ── Team Formation Router ────────────────────────────────────────────
 // POST /teams/form    — form a team for a task
@@ -63,7 +63,8 @@ export function createTeamFormationRouter(): Router {
 
   // GET /teams/:id — get team details
   router.get("/teams/:id", (req: Request, res: Response) => {
-    const team = getFormedTeam(req.params.id as string);
+    const workspaceId = (req as WorkspaceAwareRequest).workspace?.workspaceId;
+    const team = workspaceId ? getFormedTeams(workspaceId).find((t) => t.id === req.params.id) : undefined;
 
     if (!team) {
       res.status(404).json({ error: "Team not found" });

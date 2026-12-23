@@ -1,3 +1,4 @@
+import { platformAdmin } from "../middleware/platform-admin.js";
 import { Router } from "express";
 import { getPool } from "../../config/postgres.js";
 import { createLogger } from "../../utils/logger.js";
@@ -77,7 +78,7 @@ export function createCacheStatsRouter(): Router {
   });
 
   // DELETE /cache/stats/expired — purge expired entries
-  router.delete("/stats/expired", async (_req, res) => {
+  router.delete("/stats/expired", platformAdmin(), async (_req, res) => {
     try {
       const pool = getPool();
       const result = await pool.query(

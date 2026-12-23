@@ -79,10 +79,15 @@ const oauthManagerSkill: SkillDefinition = {
           `INSERT INTO oauth_tokens (uid, provider, access_token, refresh_token, expires_at, token_url, client_id, client_secret, updated_at)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())
            ON CONFLICT (uid, provider) DO UPDATE SET
-             access_token = $3, refresh_token = COALESCE($4, oauth_tokens.refresh_token),
+             access_token = $3,
+             -- Stored secrets are only valid for the endpoint they were issued by.
+             -- Keeping them across a token_url change would post them to the new URL.
+             refresh_token = CASE WHEN $6::text IS NULL OR $6 = oauth_tokens.token_url
+               THEN COALESCE($4, oauth_tokens.refresh_token) ELSE $4 END,
              expires_at = $5, token_url = COALESCE($6, oauth_tokens.token_url),
              client_id = COALESCE($7, oauth_tokens.client_id),
-             client_secret = COALESCE($8, oauth_tokens.client_secret),
+             client_secret = CASE WHEN $6::text IS NULL OR $6 = oauth_tokens.token_url
+               THEN COALESCE($8, oauth_tokens.client_secret) ELSE $8 END,
              updated_at = NOW()`,
           [toolCtx.uid, params.provider, params.accessToken, params.refreshToken ?? null,
            expiresAt, params.tokenUrl ?? null, params.clientId ?? null, params.clientSecret ?? null],
@@ -133,7 +138,6 @@ const oauthManagerSkill: SkillDefinition = {
               method: "POST",
               headers: { "Content-Type": "application/x-www-form-urlencoded" },
               body: body.toString(),
-              ssrfProtection: false,
             });
 
             if (res.ok) {

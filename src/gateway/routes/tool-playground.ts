@@ -34,14 +34,14 @@ function configuredAllowlist(): Set<string> | null {
   return names.length > 0 ? new Set(names) : null;
 }
 
-function isToolPermitted(toolName: string): boolean {
+export function isToolPermitted(toolName: string): boolean {
   const allow = configuredAllowlist();
   const n = norm(toolName);
   if (allow) return allow.has(n);
   return !HOST_ACCESS_TOOLS.has(n) && n !== "agent_spawn";
 }
 
-function playgroundEnabled() {
+export function playgroundEnabled() {
   return (_req: Request, res: Response, next: NextFunction): void => {
     if (process.env.TOOL_PLAYGROUND_ENABLED !== "true") {
       // 404 — do not advertise a disabled debugging surface

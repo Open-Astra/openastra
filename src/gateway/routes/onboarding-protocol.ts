@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import type { WorkspaceAwareRequest } from "../middleware/workspace.js";
+import { ownedRecord } from "../middleware/ownership.js";
 import {
   startOnboarding,
   getOnboardingStatus,
@@ -45,7 +46,7 @@ export function createOnboardingProtocolRouter(): Router {
   router.get("/agent-onboarding/:id", async (req, res) => {
     const { id } = req.params as { id: string };
     try {
-      const process = await getOnboardingStatus(id);
+      const process = ownedRecord(req, await getOnboardingStatus(id));
       if (!process) { res.status(404).json({ error: "Onboarding process not found" }); return; }
       res.json(process);
     } catch (err) {
@@ -57,7 +58,8 @@ export function createOnboardingProtocolRouter(): Router {
   router.post("/agent-onboarding/:id/steps/:step/complete", async (req, res) => {
     const { id, step } = req.params as { id: string; step: string };
     try {
-      const process = await completeStep(id, step);
+      const owned = ownedRecord(req, await getOnboardingStatus(id));
+      const process = owned && (await completeStep(id, step));
       if (!process) { res.status(404).json({ error: "Onboarding process not found or already completed" }); return; }
       res.json(process);
     } catch (err) {

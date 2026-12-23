@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { WorkspaceAwareRequest } from "../middleware/workspace.js";
 import type { AuthenticatedRequest } from "../middleware/auth.js";
 import { getInferenceClientForAgent } from "../../inference/factory.js";
+import { authorizeAgentRun } from "../agent-access.js";
 import { runPipeline } from "../../agents/pipeline.js";
 
 // ── Zod Schemas ──────────────────────────────────────────────────────
@@ -41,6 +42,14 @@ export function createPipelinesRouter(): Router {
     try {
       const resolveClient = (config: Parameters<typeof getInferenceClientForAgent>[0]) =>
         getInferenceClientForAgent(config);
+
+      for (const stage of parsed.data.stages) {
+        const access = await authorizeAgentRun(ctx.uid, stage.agentId, ctx.workspaceId);
+        if (!access.ok) {
+          res.status(access.status).json({ error: access.message });
+          return;
+        }
+      }
 
       const result = await runPipeline(
         parsed.data.input,

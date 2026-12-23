@@ -1,3 +1,4 @@
+import { platformAdmin } from "../middleware/platform-admin.js";
 import { Router } from "express";
 import { getSkillManifests, getSkill } from "../../skills/registry.js";
 import { getRegisteredToolCount } from "../../tools/index.js";
@@ -90,7 +91,7 @@ export function createSkillRouter(): Router {
   });
 
   // POST /skills/cache/clear — clear tool result cache (requires auth)
-  router.post("/cache/clear", jwtAuth(), (req, res) => {
+  router.post("/cache/clear", jwtAuth(), platformAdmin(), (req, res) => {
     const toolName = req.query.tool as string | undefined;
     const cleared = clearCache(toolName);
     res.json({ cleared, tool: toolName ?? "all" });

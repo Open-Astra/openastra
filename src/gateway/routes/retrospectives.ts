@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import type { WorkspaceAwareRequest } from "../middleware/workspace.js";
+import { ownedRecord } from "../middleware/ownership.js";
 import {
   runRetrospective,
   getRetrospectives,
@@ -37,7 +38,7 @@ export function createRetrospectivesRouter(): Router {
   router.get("/retrospectives/:id", (req, res) => {
     const id = req.params["id"];
     if (!id) { res.status(400).json({ error: "ID required" }); return; }
-    const retro = getRetrospective(id);
+    const retro = ownedRecord(req, getRetrospective(id));
     if (!retro) { res.status(404).json({ error: "Retrospective not found" }); return; }
     res.json({ retrospective: retro });
   });

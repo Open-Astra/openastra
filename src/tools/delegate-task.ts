@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { registerTool } from "./registry.js";
+import { getAgentConfig } from "../config/agents.js";
 import { delegateTask } from "../agents/delegation.js";
 
 // ── delegate_task ─────────────────────────────────────────────────────
@@ -19,6 +20,11 @@ registerTool({
   async execute(params, ctx) {
     if (!ctx.workspaceId) {
       return { error: "Workspace required for task delegation" };
+    }
+    // Same rules as agent_spawn: an agent may only hand work to its own targets.
+    const { spawn } = getAgentConfig(ctx.agentId);
+    if (!spawn.enabled || !spawn.allowedTargets.includes(params.agentId)) {
+      return { error: `Delegation to "${params.agentId}" is not allowed for this agent` };
     }
     return delegateTask(params.message, params.agentId, ctx.workspaceId, ctx.uid, {
       callbackUrl: params.callbackUrl,

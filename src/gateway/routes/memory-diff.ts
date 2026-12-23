@@ -8,8 +8,8 @@ export function createMemoryDiffRouter(): Router {
 
   router.get("/memory/diff", async (req, res) => {
     const workspaceId = (req as unknown as WorkspaceAwareRequest).workspace.workspaceId;
-    const uid = (req as unknown as AuthenticatedRequest).uid;
-    const userId = (req.query["userId"] as string) ?? uid;
+    // Always the caller's own memory; a userId query parameter is ignored.
+    const userId = (req as unknown as AuthenticatedRequest).uid;
     const from = req.query["from"] ? new Date(String(req.query["from"])) : new Date(Date.now() - 7 * 86400 * 1000);
     const to = req.query["to"] ? new Date(String(req.query["to"])) : new Date();
 
@@ -24,8 +24,8 @@ export function createMemoryDiffRouter(): Router {
 
   router.get("/memory/changelog", async (req, res) => {
     const workspaceId = (req as unknown as WorkspaceAwareRequest).workspace.workspaceId;
-    const uid = (req as unknown as AuthenticatedRequest).uid;
-    const userId = (req.query["userId"] as string) ?? uid;
+    // Always the caller's own memory; a userId query parameter is ignored.
+    const userId = (req as unknown as AuthenticatedRequest).uid;
     const days = Math.min(parseInt(String(req.query["days"] ?? "7"), 10), 90);
 
     const changelog = await getMemoryChangelog(userId, days, workspaceId ?? undefined);

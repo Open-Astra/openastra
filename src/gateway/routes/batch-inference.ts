@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { AuthenticatedRequest } from "../middleware/auth.js";
 import type { WorkspaceAwareRequest } from "../middleware/workspace.js";
 import { runAgentLoop } from "../../agents/loop.js";
-import { getAgentConfig } from "../../config/agents.js";
+import { authorizeAgentRun } from "../agent-access.js";
 import { getInferenceClientForAgent } from "../../inference/factory.js";
 
 // ── Batch Inference Endpoint ────────────────────────────────────────
@@ -75,13 +75,12 @@ export function createBatchInferenceRouter(): Router {
 
     const { agentId, prompts, maxConcurrency } = parsed.data;
 
-    let agentConfig;
-    try {
-      agentConfig = getAgentConfig(agentId);
-    } catch {
-      res.status(404).json({ error: `Agent not found: ${agentId}` });
+    const access = await authorizeAgentRun((req as AuthenticatedRequest).uid, agentId, workspaceId);
+    if (!access.ok) {
+      res.status(access.status).json({ error: access.message });
       return;
     }
+    const agentConfig = access.config;
 
     const client = getInferenceClientForAgent(agentConfig);
     const semaphore = new Semaphore(maxConcurrency);

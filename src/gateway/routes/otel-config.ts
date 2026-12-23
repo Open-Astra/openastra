@@ -1,3 +1,4 @@
+import { requireRole } from "../middleware/rbac.js";
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import { getPool } from "../../config/postgres.js";
@@ -48,7 +49,10 @@ export function createOtelConfigRouter(): Router {
         return;
       }
 
-      res.json({ config: result.rows[0] });
+      // Header values are collector credentials: report which are set, not what.
+      const row = result.rows[0] as { headers?: Record<string, string> | null };
+      const headers = Object.fromEntries(Object.keys(row.headers ?? {}).map((k) => [k, "[redacted]"]));
+      res.json({ config: { ...row, headers } });
     } catch (err) {
       console.error("[otel-config] Get:", err);
       res.status(500).json({ error: "Failed to get OTLP config" });
@@ -56,7 +60,7 @@ export function createOtelConfigRouter(): Router {
   });
 
   // PUT /otel-config — upsert OTLP config for workspace
-  router.put("/", async (req: Request, res: Response) => {
+  router.put("/", requireRole("editor"), async (req: Request, res: Response) => {
     const workspace = (req as WorkspaceAwareRequest).workspace;
     const workspaceId = workspace?.workspaceId;
     if (!workspaceId) {
@@ -105,7 +109,7 @@ export function createOtelConfigRouter(): Router {
   });
 
   // DELETE /otel-config — remove OTLP config for workspace
-  router.delete("/", async (req: Request, res: Response) => {
+  router.delete("/", requireRole("editor"), async (req: Request, res: Response) => {
     const workspace = (req as WorkspaceAwareRequest).workspace;
     const workspaceId = workspace?.workspaceId;
     if (!workspaceId) {
@@ -127,7 +131,7 @@ export function createOtelConfigRouter(): Router {
   });
 
   // POST /otel-config/export — trigger manual OTLP export
-  router.post("/export", async (req: Request, res: Response) => {
+  router.post("/export", requireRole("editor"), async (req: Request, res: Response) => {
     const workspace = (req as WorkspaceAwareRequest).workspace;
     const workspaceId = workspace?.workspaceId;
     if (!workspaceId) {

@@ -656,6 +656,7 @@ app.use("/", jwtAuth(), workspaceResolver(), createToolCacheRouter());
 app.use("/", createReadinessRouter());
 app.use("/health", createHealthDashboardRouter()); // no auth — for monitoring
 app.use("/", jwtAuth(), workspaceResolver(), createFallbackTestRouter());
+app.use("/inference/race", jwtAuth(), licenseGuard(), tokenBudget(), userRateLimit());
 app.use("/", jwtAuth(), workspaceResolver(), createRaceRouter());
 
 // Batch 3 (Wave 4): Observability
