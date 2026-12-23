@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import { getPool } from "../config/postgres.js";
 import { createLogger } from "../utils/logger.js";
@@ -5,20 +6,55 @@ import { getEventBus } from "../events/index.js";
 
 const log = createLogger("approval-gate");
 
+// ── Asking the person ───────────────────────────────────────────────
+// Every request can be answered through the approvals API. A surface with
+// the person right there (a chat, a terminal) also supplies a prompter.
+
+export interface ApprovalPrompt {
+  id: string;
+  toolName: string;
+  args: Record<string, unknown>;
+  timeoutMs: number;
+}
+
+/**
+ * Returns the answer, or, when the answer will arrive later through the
+ * approval_requests row, a function to call once the request is settled.
+ */
+export type ApprovalPrompter = (prompt: ApprovalPrompt) => Promise<boolean | (() => void)>;
+
+const scopedPrompter = new AsyncLocalStorage<ApprovalPrompter>();
+let processPrompter: ApprovalPrompter | undefined;
+
+/** Ask through `prompter` for everything `fn` runs, sub-agents included. */
+export function withApprovalPrompter<T>(prompter: ApprovalPrompter, fn: () => Promise<T>): Promise<T> {
+  return scopedPrompter.run(prompter, fn);
+}
+
+/** For single-user processes such as the CLI. */
+export function setApprovalPrompter(prompter: ApprovalPrompter | undefined): void {
+  processPrompter = prompter;
+}
+
 export async function requestApproval(
   toolName: string,
   args: Record<string, unknown>,
   ctx: { uid: string; agentId: string; sessionId: string; workspaceId?: string },
   opts: { timeoutMs?: number } = {},
 ): Promise<boolean> {
-  // Only auto-approve in standalone CLI mode — server mode always requires
-  // human review regardless of workspace context to prevent header-omission bypass.
-  if (process.env.ASTRA_STANDALONE) return true;
-
   const id = randomUUID();
-  const pool = getPool();
-
   const timeoutMs = opts.timeoutMs && opts.timeoutMs > 0 ? opts.timeoutMs : 30_000;
+  const prompter = scopedPrompter.getStore() ?? processPrompter;
+
+  // The CLI has no approvals API, so the terminal is the only place to ask.
+  if (process.env.ASTRA_STANDALONE) {
+    if (process.env.ASTRA_AUTO_APPROVE === "true") return true;
+    if (prompter) return (await prompter({ id, toolName, args, timeoutMs })) === true;
+    log.warn(`Denied ${toolName}: nobody to ask. Set ASTRA_AUTO_APPROVE=true to run unattended.`);
+    return false;
+  }
+
+  const pool = getPool();
 
   // user_id and action are NOT NULL in the base table (migration 013); uid /
   // tool_name / tool_args were added in 048. Populate both generations so the
@@ -49,6 +85,31 @@ export async function requestApproval(
 
   log.info(`Approval requested id=${id} tool=${toolName} uid=${ctx.uid}`);
 
+  let settled: (() => void) | undefined;
+  try {
+    const answer = await prompter?.({ id, toolName, args, timeoutMs });
+    if (typeof answer === "boolean") {
+      await pool.query(
+        `UPDATE approval_requests SET status = $2, resolved_by = $3, resolved_at = NOW()
+         WHERE id = $1 AND status = 'pending'`,
+        [id, answer ? "approved" : "rejected", ctx.uid],
+      );
+    } else {
+      settled = answer;
+    }
+  } catch (err) {
+    log.warn(`Could not ask in chat for approval id=${id}: ${(err as Error).message}`);
+  }
+
+  try {
+    return await waitForDecision(id, toolName, timeoutMs);
+  } finally {
+    settled?.();
+  }
+}
+
+async function waitForDecision(id: string, toolName: string, timeoutMs: number): Promise<boolean> {
+  const pool = getPool();
   // Poll for approval (1 second interval)
   const timeout = Date.now() + timeoutMs;
   while (Date.now() < timeout) {
@@ -69,7 +130,7 @@ export async function requestApproval(
   }
 
   // Timeout — mark as expired
-  await pool.query(`UPDATE approval_requests SET status = 'expired' WHERE id = $1`, [id]);
+  await pool.query(`UPDATE approval_requests SET status = 'expired' WHERE id = $1 AND status = 'pending'`, [id]);
   log.warn(`Approval request expired id=${id} tool=${toolName}`);
   return false;
 }

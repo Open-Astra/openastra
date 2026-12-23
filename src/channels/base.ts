@@ -14,6 +14,8 @@ import { trackTokenUsage } from "../billing/tracker.js";
 import { getChannelAgentMapping, getDefaultAgentId } from "./router.js";
 import { getPool } from "../config/postgres.js";
 import { isSenderAllowed } from "./sender-allowlist.js";
+import { answerChatApproval, chatApprovalPrompter } from "./chat-approvals.js";
+import { withApprovalPrompter } from "../agents/approval-gate.js";
 import { info as logInfo, error as logError, dim as logDim } from "../utils/logger.js";
 
 // ── Channel Types ──────────────────────────────────────────────────
@@ -226,6 +228,13 @@ export async function handleIncomingMessage(
     return;
   }
 
+  // "yes" / "no" to a tool call that a run in this chat is waiting on
+  const approvalReply = await answerChatApproval(uid, msg.chatId, text);
+  if (approvalReply) {
+    await adapter.sendMessage(msg.chatId, { text: approvalReply, replyTo: msg.messageId });
+    return;
+  }
+
   // Resolve which agent handles this chat
   const agentId = await resolveAgentForChat(msg);
   let agentConfig: AgentConfig;
@@ -285,12 +294,15 @@ export async function handleIncomingMessage(
     const inferenceClient = resolveClient(agentConfig);
     const sessionKey = channelSessionKey(msg);
 
-    const response: AgentResponse = await runAgentLoop(
+    const prompter = chatApprovalPrompter({
+      channel: msg.channel,
       uid,
-      messageInput,
-      agentConfig,
-      inferenceClient,
-      sessionKey,
+      chat: msg.chatId,
+      hasAccount,
+      send: (prompt) => adapter.sendMessage(msg.chatId, { text: prompt, replyTo: msg.messageId }),
+    });
+    const response: AgentResponse = await withApprovalPrompter(prompter, () =>
+      runAgentLoop(uid, messageInput, agentConfig, inferenceClient, sessionKey),
     );
 
     // Track token usage

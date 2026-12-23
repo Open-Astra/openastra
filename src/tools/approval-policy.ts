@@ -10,8 +10,13 @@ import { createLogger } from "../utils/logger.js";
 //   3. astra.yml `approval.requireApproval` / `approval.timeoutMs`
 //   4. DEFAULT_REQUIRE_APPROVAL below
 //
+// On top of that list, anything that sends or changes data in an outside
+// service asks first (OUTBOUND below), whatever the list says. Opt out per
+// tool with `approval.autoApprove`, or entirely with `approval.outbound: allow`
+// (env: TOOL_APPROVAL_OUTBOUND=allow).
+//
 // Names are matched with hyphens/underscores treated as equivalent.
-// Entries in `approval.autoApprove` are removed from the required set.
+// `autoApprove` entries win over both, and may end in `*` (`mcp:github:*`).
 
 const log = createLogger("approval-policy");
 
@@ -31,15 +36,62 @@ export const DEFAULT_REQUIRE_APPROVAL = [
 
 // Abstract actions used in astra.yml that expand to several concrete tools.
 const ACTION_ALIASES: Record<string, string[]> = {
+  git_ops: ["git_commit", "git_push", "git_checkout"],
   external_api: ["http_request", "send_webhook", "graphql_query"],
   file_write: ["file_write", "patch_apply", "memory_export", "markdown_to_pdf"],
-  send_message: ["email_send", "send_email", "gmail_send", "push_notify"],
+  send_message: ["email_send", "send_email", "gmail_reply", "push_notify"],
   swarm_execute: ["swarm_execute", "code_review_swarm"],
   shell_execute: ["shell_execute", "code_execute"],
 };
 
+type Args = Record<string, unknown>;
+
+const always = (): boolean => true;
+const unlessReading = (field: string, ...reads: string[]) => (args: Args): boolean =>
+  !reads.includes(String(args[field]));
+const unlessGet = (method: unknown): boolean =>
+  !["GET", "HEAD", "OPTIONS"].includes(String(method ?? "GET").toUpperCase());
+
+// Tools that act on an outside service. Multi-operation tools list their
+// reads, so an operation added later asks until someone marks it safe.
+export const OUTBOUND: Record<string, (args: Args) => boolean> = {
+  slack_send: always,
+  discord_send: always,
+  sms_send: always,
+  email_send: always,
+  send_email: always,
+  gmail_reply: always,
+  push_notify: always,
+  notify_send: always,
+  notify_broadcast: always,
+  send_webhook: always,
+  calendar_create: always,
+  jira_create_issue: always,
+  post_pr_comment: always,
+  sanity_publish: always,
+  git_push: always,
+  notion_integration: unlessReading(
+    "operation", "search", "get_page", "get_page_content", "get_database", "query_database",
+  ),
+  github_ops: unlessReading(
+    "operation", "list_repos", "get_repo", "list_issues", "list_prs", "get_pr", "search_code",
+    "list_checks", "list_branches",
+  ),
+  jira_integration: unlessReading("operation", "list_issues", "get_issue", "search_jql"),
+  linear_integration: unlessReading(
+    "operation", "list_issues", "get_issue", "search_issues", "list_projects", "list_teams",
+  ),
+  http_request: (a) => unlessGet(a.method),
+  api_request: (a) => unlessGet(a.method),
+  api_batch: (a) =>
+    !Array.isArray(a.requests) || a.requests.some((r) => unlessGet((r as Args | null)?.method)),
+  graphql_query: (a) => /\bmutation\b/.test(String(a.query)),
+};
+
 export interface ToolApprovalPolicy {
   required: Set<string>;   // normalised tool names
+  autoApprove: string[];   // normalised, may end in "*"
+  outbound: "ask" | "allow";
   timeoutMs: number;
 }
 
@@ -62,12 +114,14 @@ function expand(names: Iterable<string>): Set<string> {
 export function setToolApprovalPolicy(input: {
   requireApproval?: string[];
   autoApprove?: string[];
+  outbound?: string;
   timeoutMs?: number;
 }): ToolApprovalPolicy {
-  const required = expand(input.requireApproval ?? DEFAULT_REQUIRE_APPROVAL);
-  for (const a of input.autoApprove ?? []) required.delete(normalizeToolName(a));
   policy = {
-    required,
+    required: expand(input.requireApproval ?? DEFAULT_REQUIRE_APPROVAL),
+    autoApprove: (input.autoApprove ?? []).map(normalizeToolName),
+    // Anything but an explicit "allow" (a typo, say) keeps the gate on.
+    outbound: (process.env.TOOL_APPROVAL_OUTBOUND || input.outbound) === "allow" ? "allow" : "ask",
     timeoutMs: typeof input.timeoutMs === "number" && input.timeoutMs > 0 ? input.timeoutMs : DEFAULT_TIMEOUT_MS,
   };
   return policy;
@@ -89,12 +143,13 @@ async function load(): Promise<ToolApprovalPolicy> {
   try {
     const { loadAstraConfig } = await import("../config/yaml-loader.js");
     const cfg = (await loadAstraConfig()) as unknown as {
-      approval?: { requireApproval?: unknown; autoApprove?: unknown; timeoutMs?: unknown };
+      approval?: { requireApproval?: unknown; autoApprove?: unknown; outbound?: unknown; timeoutMs?: unknown };
     } | null;
     const a = cfg?.approval;
-    if (a && Array.isArray(a.requireApproval)) {
+    if (a) {
       return setToolApprovalPolicy({
-        requireApproval: a.requireApproval.map(String),
+        requireApproval: Array.isArray(a.requireApproval) ? a.requireApproval.map(String) : undefined,
+        outbound: a.outbound === undefined ? undefined : String(a.outbound),
         autoApprove: Array.isArray(a.autoApprove) ? a.autoApprove.map(String) : [],
         timeoutMs: typeof a.timeoutMs === "number" ? a.timeoutMs : undefined,
       });
@@ -112,9 +167,23 @@ export async function getToolApprovalPolicy(): Promise<ToolApprovalPolicy> {
   return loading;
 }
 
-/** True when `toolName` must be approved by a human before it executes. */
-export async function toolRequiresApproval(toolName: string, declared?: boolean): Promise<boolean> {
-  if (declared === true) return true;
+/** True when this call must be approved by a human before it executes. `rawArgs` is the call's JSON. */
+export async function toolRequiresApproval(
+  tool: { name: string; requiresApproval?: boolean; outbound?: boolean },
+  rawArgs: string,
+): Promise<boolean> {
+  if (tool.requiresApproval === true) return true;
   const p = await getToolApprovalPolicy();
-  return p.required.has(normalizeToolName(toolName));
+  const name = normalizeToolName(tool.name);
+  if (p.autoApprove.some((a) => (a.endsWith("*") ? name.startsWith(a.slice(0, -1)) : a === name))) return false;
+  if (p.required.has(name)) return true;
+  if (p.outbound === "allow") return false;
+  if (tool.outbound) return true;
+  const rule = Object.hasOwn(OUTBOUND, name) ? OUTBOUND[name] : undefined;
+  if (!rule) return false;
+  try {
+    return rule((JSON.parse(rawArgs) ?? {}) as Args);
+  } catch {
+    return true; // unreadable arguments: ask
+  }
 }

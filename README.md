@@ -132,11 +132,8 @@ quotas:
     maxConcurrent: 5
 
 approval:
-  requireApproval:
-    - shell_execute
-    - financial_action
-  autoApprove:
-    - memory_write
+  requireApproval: [shell_execute, file_write, git_ops]
+  outbound: ask           # sending or changing anything in an outside service asks first
 
 selfHealing:
   enabled: true
@@ -789,14 +786,27 @@ selfHealing:
 
 ### Human-in-the-Loop Approvals
 
-Actions like `shell_execute`, `financial_action`, and `agent_spawn` can require approval before execution. Configurable timeout with deny-by-default:
+Two kinds of tool call wait for a person before they run:
+
+- **Listed tools** in `requireApproval`, such as shell commands and file writes.
+- **Anything that sends or changes data in an outside service**: Slack, Discord, SMS, email, calendar, Notion, GitHub, Jira, Linear, `git push`, webhooks, non-GET HTTP requests, GraphQL mutations, and MCP tools not marked read-only. Reading never asks. A GET request can still carry data out in its URL, so only give web tools to agents that need them.
 
 ```yaml
 approval:
-  requireApproval: [shell_execute, financial_action]
-  timeoutMs: 300000
-  defaultOnTimeout: deny
+  requireApproval: [shell_execute, file_write, git_ops]
+  outbound: ask                  # "allow" turns off the outside-service check
+  autoApprove: [slack_send]      # exempt single tools; "mcp:github:*" also works
+  timeoutMs: 300000              # no answer means no
 ```
+
+Where you answer:
+
+- **Chat channels** (Telegram, iMessage, WhatsApp, Signal, Discord, Slack, Google Chat, Teams, LINE, Viber): the agent shows the call and you reply "yes" or "no". Only the person who started the run can answer.
+- **Dashboard or API**: `GET /approvals`, then `POST /approvals/:id/approve` or `/reject`.
+- **CLI**: it asks at the terminal. Unattended scripts are denied unless `ASTRA_AUTO_APPROVE=true`.
+- **Email, GitHub, Linear and Twitter** can't approve from a reply, because senders can be forged or replies are public. Map the sender in `userMap` to use the dashboard, or exempt the tools.
+
+Scheduled agents have nobody to ask, so exempt the tools they need.
 
 ### Quota Enforcement
 
@@ -1372,6 +1382,14 @@ npm run dev
 - `SIGNAL_API_URL` / `SIGNAL_PHONE_NUMBER` — Enables Signal channel
 - `GOOGLE_CHAT_SERVICE_ACCOUNT_KEY` — Enables Google Chat channel
 - `BLUEBUBBLES_URL` / `BLUEBUBBLES_PASSWORD` — BlueBubbles (iMessage)
+- `<CHANNEL>_ALLOWED_SENDERS` — Platform user IDs that may message agents on that channel, comma-separated, e.g. `SLACK_ALLOWED_SENDERS=U012AB3CD`. Unset means nobody; `*` means anyone. Senders in a channel's `userMap` are always allowed
+- `REGISTRATION_ENABLED` — `true` opens signup to anyone, `false` closes it (default: only the first account can be created)
+- `HOST` — Bind address (default: `127.0.0.1`; the Docker image sets `0.0.0.0`)
+- `TOOL_RESULT_MAX_CHARS` — How much of one tool result the model sees (default: `8000`)
+- `SLACK_USER_TOKEN` — Lets agents search Slack as one user (`search:read`); the bot token can't search
+- `GMAIL_CLIENT_ID` / `GMAIL_CLIENT_SECRET` / `GMAIL_REFRESH_TOKEN` — Read-only access to your own inbox. Get the refresh token with `npm run gmail:auth`
+- `TOOL_APPROVAL_OUTBOUND` — `allow` lets agents send and change data in outside services without asking (default: `ask`)
+- `ASTRA_AUTO_APPROVE` — `true` skips approvals in the CLI and `npm run trigger`
 - `GATEWAY_URL` — Public URL for webhook registration
 - `DEFAULT_AGENT_ID` — Default agent for messaging channels
 - `GRPC_ENABLED` / `GRPC_PORT` — Enable gRPC inter-service transport

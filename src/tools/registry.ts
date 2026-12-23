@@ -268,7 +268,7 @@ export async function executeTool(
 
   // Tools that need human approval are never served from cache and never
   // run in the background without passing the gate first.
-  const needsApproval = await toolRequiresApproval(call.name, tool.requiresApproval);
+  const needsApproval = await toolRequiresApproval(tool, call.arguments);
   const cacheScope = { uid: ctx.uid, workspaceId: ctx.workspaceId, agentId: ctx.agentId };
 
   // Check cache before executing (scoped to the calling user/workspace/agent)
@@ -536,7 +536,7 @@ export async function executeBatchIfPossible(
   if (checkToolPolicy(firstName, allowedTools)) return null;
   if (toolSetHas(new Set(ctx.deniedTools ?? []), firstName)) return null;
   if (ctx.workspaceId) return null;
-  if (await toolRequiresApproval(firstName, tool.requiresApproval)) return null;
+  for (const c of calls) if (await toolRequiresApproval(tool, c.arguments)) return null;
 
   const start = Date.now();
   try {

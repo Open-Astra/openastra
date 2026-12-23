@@ -22,6 +22,8 @@ import "../utils/console-scrub.js";
 //   npm run cli -- --reset               # reset session on start
 
 import { createInterface } from "node:readline";
+import { setApprovalPrompter } from "../agents/approval-gate.js";
+import { terminalApprovalPrompter } from "./approval-prompt.js";
 import { openAiCompatibleEndpoint, loadStandaloneEnv, type StandaloneEnv } from "./env.js";
 import { initPostgres, closePool, getPool } from "../config/postgres.js";
 import { initJwt } from "../auth/jwt.js";
@@ -592,6 +594,8 @@ ${ICE}        ✦ Standalone Agent ✦${RESET}
     prompt: `${BOLD}you > ${RESET}`,
     terminal: true,
   });
+
+  setApprovalPrompter(terminalApprovalPrompter((question) => new Promise((done) => rl.question(question, done))));
 
   rl.prompt();
 
