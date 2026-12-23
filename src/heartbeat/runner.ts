@@ -2,6 +2,7 @@
 // Fetches data from external sources (http, rss, github, linear) on a
 // schedule, runs the result through the agent loop, and persists the output.
 
+import { getDefaultAgentId } from "../channels/router.js";
 import { getPool } from "../config/postgres.js";
 import { runAgentLoop } from "../agents/loop.js";
 import { getAgentConfig } from "../config/agents.js";
@@ -316,7 +317,7 @@ export async function runHeartbeat(
     try {
       agentConfig = getAgentConfig(agentId);
     } catch {
-      agentConfig = getAgentConfig("default");
+      agentConfig = getAgentConfig(getDefaultAgentId());
     }
 
     const client = resolveClient(agentConfig);

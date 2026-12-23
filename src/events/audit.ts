@@ -48,15 +48,16 @@ async function writeAuditRow(
   uid: string,
   sessionId: string | undefined,
   metadata: Record<string, unknown>,
+  workspaceId?: string,
 ): Promise<void> {
   try {
     const pool = getPool();
     const sanitized = sanitizeMetadata(metadata);
     await pool.query(
-      `INSERT INTO audit_log (event, uid, user_id, agent_id, action, session_id, details, metadata, timestamp)
-       VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb, $9)`,
+      `INSERT INTO audit_log (event, uid, user_id, agent_id, action, session_id, details, metadata, timestamp, workspace_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb, $9, $10)`,
       [event, uid, uid, metadata.agentId ?? "system", event, sessionId ?? null,
-       JSON.stringify(sanitized), JSON.stringify(sanitized), Date.now()],
+       JSON.stringify(sanitized), JSON.stringify(sanitized), Date.now(), workspaceId ?? null],
     );
   } catch (err) {
     logger.error("Failed to write audit row:", err);
@@ -68,6 +69,7 @@ async function writeAuditRow(
 function handleToolExecuted(payload: unknown): void {
   const p = payload as {
     uid?: string;
+    workspaceId?: string;
     sessionId?: string;
     toolName?: string;
     durationMs?: number;
@@ -81,7 +83,7 @@ function handleToolExecuted(payload: unknown): void {
   };
   if (p.error) metadata.error = p.error;
 
-  writeAuditRow("tool.executed", uid, p.sessionId, metadata).catch(() => {});
+  writeAuditRow("tool.executed", uid, p.sessionId, metadata, p.workspaceId).catch(() => {});
 }
 
 function handleMemoryWritten(payload: unknown): void {
@@ -124,6 +126,7 @@ function handleAgentSpawnStarted(payload: unknown): void {
 function handleInferenceRequest(payload: unknown): void {
   const p = payload as {
     uid?: string;
+    workspaceId?: string;
     sessionId?: string;
     provider?: string;
     modelId?: string;
@@ -143,7 +146,7 @@ function handleInferenceRequest(payload: unknown): void {
     durationMs: p.durationMs ?? 0,
   };
 
-  writeAuditRow("inference.request", uid, p.sessionId, metadata).catch(() => {});
+  writeAuditRow("inference.request", uid, p.sessionId, metadata, p.workspaceId).catch(() => {});
 }
 
 function handleSecurityTokenReplay(payload: unknown): void {

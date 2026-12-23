@@ -18,7 +18,9 @@ export interface ImportResult {
   errors: string[];
 }
 
-export async function exportWorkspaceMemory(workspaceId: string): Promise<MemoryBundle> {
+// The knowledge graph is personal and carries no workspace, so only the
+// exporting user's own graph is included, never other members'.
+export async function exportWorkspaceMemory(workspaceId: string, uid: string): Promise<MemoryBundle> {
   const pool = getPool();
 
   const [daily, entities, relations] = await Promise.all([
@@ -29,18 +31,14 @@ export async function exportWorkspaceMemory(workspaceId: string): Promise<Memory
     ),
     pool.query(
       `SELECT id, uid, type, name, description, properties, confidence, reinforcement_score, access_count, last_accessed_at, created_at, namespace
-       FROM graph_entities WHERE uid = ANY(
-         SELECT DISTINCT user_id::text FROM daily_memory WHERE workspace_id::text = $1
-       )`,
-      [workspaceId],
+       FROM graph_entities WHERE uid = $1`,
+      [uid],
     ),
     pool.query(
       `SELECT gr.id, gr.uid, gr.source_id, gr.target_id, gr.type, gr.weight, gr.metadata, gr.created_at
        FROM graph_edges gr
-       WHERE gr.uid = ANY(
-         SELECT DISTINCT user_id::text FROM daily_memory WHERE workspace_id::text = $1
-       )`,
-      [workspaceId],
+       WHERE gr.uid = $1`,
+      [uid],
     ),
   ]);
 
@@ -59,8 +57,19 @@ export async function importMemoryBundle(workspaceId: string, bundle: MemoryBund
   let skipped = 0;
   const errors: string[] = [];
 
+  const { rows: memberRows } = await pool.query<{ user_id: string }>(
+    "SELECT user_id FROM workspace_members WHERE workspace_id = $1",
+    [workspaceId],
+  );
+  const members = new Set(memberRows.map((m) => m.user_id));
+
   for (const row of bundle.dailyMemory) {
     const r = row as Record<string, unknown>;
+    if (typeof r.user_id !== "string" || !members.has(r.user_id)) {
+      skipped++;
+      errors.push(`daily_memory ${String(r.id)}: user is not a member of this workspace`);
+      continue;
+    }
     try {
       await pool.query(
         `INSERT INTO daily_memory (id, user_id, workspace_id, date, entries, updated_at)
@@ -89,7 +98,7 @@ export async function importMemoryBundle(workspaceId: string, bundle: MemoryBund
     const importedUids = new Set<string>();
     for (const row of bundle.dailyMemory) {
       const r = row as Record<string, unknown>;
-      if (typeof r.user_id === "string") importedUids.add(r.user_id);
+      if (typeof r.user_id === "string" && members.has(r.user_id)) importedUids.add(r.user_id);
     }
     for (const uid of importedUids) {
       runMemoryDeduplication(uid).catch(() => {});

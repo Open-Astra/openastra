@@ -39,6 +39,11 @@ export interface StandaloneEnv {
   resendApiKey?: string;
 }
 
+/** Base URL of a local OpenAI-compatible server (vLLM, LM Studio). */
+export function openAiCompatibleEndpoint(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  return env.VLLM_BASE_URL || env.LMSTUDIO_BASE_URL || env.VLLM_ENDPOINT || undefined;
+}
+
 function detectProvider(env: NodeJS.ProcessEnv): { provider: StandaloneEnv["defaultProvider"]; model: string } {
   // Cloud providers
   if (env.ANTHROPIC_API_KEY) return { provider: "claude", model: "claude-sonnet-4-6" };
@@ -50,14 +55,14 @@ function detectProvider(env: NodeJS.ProcessEnv): { provider: StandaloneEnv["defa
   if (env.OLLAMA_BASE_URL || env.STANDALONE_PROVIDER === "ollama") {
     return { provider: "ollama", model: env.OLLAMA_MODEL ?? "qwen3.5" };
   }
-  if (env.VLLM_ENDPOINT || env.STANDALONE_PROVIDER === "vllm") {
-    return { provider: "vllm", model: env.VLLM_MODEL ?? "default" };
+  if (openAiCompatibleEndpoint(env) || env.STANDALONE_PROVIDER === "vllm") {
+    return { provider: "vllm", model: env.VLLM_MODEL || env.LMSTUDIO_MODEL || "default" };
   }
 
   throw new Error(
     "At least one inference provider is required.\n" +
     "Cloud: set ANTHROPIC_API_KEY, OPENAI_API_KEY, GROK_API_KEY, or GEMINI_API_KEY\n" +
-    "Local: set OLLAMA_BASE_URL or VLLM_ENDPOINT (no API key needed)",
+    "Local: set OLLAMA_BASE_URL, LMSTUDIO_BASE_URL or VLLM_BASE_URL (no API key needed)",
   );
 }
 

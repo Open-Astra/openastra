@@ -39,7 +39,8 @@ CREATE TABLE IF NOT EXISTS workflow_checkpoints (
 
 CREATE INDEX IF NOT EXISTS idx_checkpoints_run ON workflow_checkpoints(run_id, step_index);
 
-CREATE TABLE IF NOT EXISTS dead_letter_queue (
+-- Named apart from the job dead_letter_queue created in 076.
+CREATE TABLE IF NOT EXISTS workflow_dead_letters (
   id UUID PRIMARY KEY,
   run_id UUID NOT NULL,
   workflow_id TEXT NOT NULL,
@@ -52,7 +53,7 @@ CREATE TABLE IF NOT EXISTS dead_letter_queue (
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
-CREATE INDEX IF NOT EXISTS idx_dlq_tenant ON dead_letter_queue(tenant_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_workflow_dlq_tenant ON workflow_dead_letters(tenant_id, created_at);
 
 -- ── Approval Gates ────────────────────────────────────────────────
 
@@ -282,8 +283,11 @@ CREATE TABLE IF NOT EXISTS user_roles (
   role_id UUID NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
   workspace_id TEXT,
   granted_by TEXT NOT NULL,
-  granted_at TIMESTAMPTZ DEFAULT NOW(),
-  UNIQUE(user_id, tenant_id, role_id, COALESCE(workspace_id, ''))
+  granted_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+-- Expressions are not allowed in a UNIQUE constraint, only in a unique index.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_user_roles_unique
+  ON user_roles(user_id, tenant_id, role_id, COALESCE(workspace_id, ''));
 
 CREATE INDEX IF NOT EXISTS idx_user_roles_lookup ON user_roles(user_id, tenant_id);

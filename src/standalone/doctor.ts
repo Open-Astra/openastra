@@ -161,6 +161,7 @@ async function main(): Promise<void> {
       const { initTypesense } = await import("../config/typesense.js");
       initTypesense({
         port: 8080,
+        host: "127.0.0.1",
         grokApiKey: env.grokApiKey ?? "",
         nodeEnv: "development",
         jwtSecret: env.jwtSecret,

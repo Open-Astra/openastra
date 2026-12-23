@@ -1,3 +1,4 @@
+import { getDefaultAgentId } from "../channels/router.js";
 import cron from "node-cron";
 import type { AgentConfig } from "../agents/types.js";
 import type { InferenceClient } from "../inference/types.js";
@@ -67,7 +68,7 @@ export async function startScheduler(_resolveClient: (config: AgentConfig) => In
       // We update the JSONB array directly in Postgres
       await pool.query(`
         UPDATE daily_memory
-        SET entries = (
+        SET entries = COALESCE((
           SELECT jsonb_agg(
             CASE
               WHEN (entry->>'weight') IS NULL AND date < (CURRENT_DATE - INTERVAL '7 days')
@@ -78,9 +79,9 @@ export async function startScheduler(_resolveClient: (config: AgentConfig) => In
             END
           )
           FROM jsonb_array_elements(entries) AS entry
-        ),
+        ), '[]'::jsonb),
         updated_at = NOW()
-        WHERE date < (CURRENT_DATE - INTERVAL '7 days')::text
+        WHERE date < (CURRENT_DATE - INTERVAL '7 days')
       `);
       log.dim("Daily memory weight decay applied");
     } catch (err) {
@@ -95,10 +96,10 @@ export async function startScheduler(_resolveClient: (config: AgentConfig) => In
       const pool = getPool();
       const { rows } = await pool.query<{ user_id: string }>(
         `SELECT DISTINCT user_id FROM daily_memory
-         WHERE date >= (CURRENT_DATE - INTERVAL '2 days')::text`,
+         WHERE date >= (CURRENT_DATE - INTERVAL '2 days')`,
       );
       const { getAgentConfig } = await import("../config/agents.js");
-      const agentConfig = getAgentConfig("default");
+      const agentConfig = getAgentConfig(getDefaultAgentId());
       const client = _resolveClient(agentConfig);
       for (const row of rows) {
         await runScheduledSummarization(row.user_id, client).catch((err: unknown) => {
@@ -276,22 +277,16 @@ export async function startScheduler(_resolveClient: (config: AgentConfig) => In
         const ttl = policy.ttl_days;
 
         const sessResult = await pool.query(
-          `DELETE FROM sessions WHERE workspace_id = $1 AND updated_at < NOW() - INTERVAL '1 day' * $2`,
+          `DELETE FROM sessions WHERE workspace_id = $1 AND last_active_at < NOW() - INTERVAL '1 day' * $2`,
           [policy.workspace_id, ttl],
         );
         totalPurged += sessResult.rowCount ?? 0;
 
         const dailyResult = await pool.query(
-          `DELETE FROM daily_memory WHERE workspace_id = $1 AND date < (CURRENT_DATE - INTERVAL '1 day' * $2)::text AND (pinned IS NOT TRUE)`,
+          `DELETE FROM daily_memory WHERE workspace_id = $1 AND date < (CURRENT_DATE - INTERVAL '1 day' * $2) AND (pinned IS NOT TRUE)`,
           [policy.workspace_id, ttl],
         );
         totalPurged += dailyResult.rowCount ?? 0;
-
-        const profileResult = await pool.query(
-          `DELETE FROM user_profiles WHERE workspace_id = $1 AND updated_at < NOW() - INTERVAL '1 day' * $2`,
-          [policy.workspace_id, ttl],
-        );
-        totalPurged += profileResult.rowCount ?? 0;
       }
 
       // Purge records without a workspace-specific policy using the global TTL
@@ -302,22 +297,24 @@ export async function startScheduler(_resolveClient: (config: AgentConfig) => In
       const globalParams: (string | number)[] = [globalTtl, ...excludeIds];
 
       const gSess = await pool.query(
-        `DELETE FROM sessions WHERE updated_at < NOW() - INTERVAL '1 day' * $1 ${excludeClause}`,
+        `DELETE FROM sessions WHERE last_active_at < NOW() - INTERVAL '1 day' * $1 ${excludeClause}`,
         globalParams,
       );
       totalPurged += gSess.rowCount ?? 0;
 
       const gDaily = await pool.query(
-        `DELETE FROM daily_memory WHERE date < (CURRENT_DATE - INTERVAL '1 day' * $1)::text AND (pinned IS NOT TRUE) ${excludeClause}`,
+        `DELETE FROM daily_memory WHERE date < (CURRENT_DATE - INTERVAL '1 day' * $1) AND (pinned IS NOT TRUE) ${excludeClause}`,
         globalParams,
       );
       totalPurged += gDaily.rowCount ?? 0;
 
-      const gProfile = await pool.query(
-        `DELETE FROM user_profiles WHERE updated_at < NOW() - INTERVAL '1 day' * $1 ${excludeClause}`,
-        globalParams,
+      // Search copies of the above. They carry no workspace, so they follow the
+      // longest retention in force.
+      const chunkTtl = Math.max(globalTtl, ...workspacePolicies.map((p) => p.ttl_days));
+      await pool.query(
+        `DELETE FROM memory_chunks WHERE created_at < NOW() - INTERVAL '1 day' * $1`,
+        [chunkTtl],
       );
-      totalPurged += gProfile.rowCount ?? 0;
 
       if (totalPurged > 0) {
         log.info(`Memory retention purge: ${totalPurged} expired records deleted`);
@@ -386,7 +383,7 @@ export async function startScheduler(_resolveClient: (config: AgentConfig) => In
       const pool = getPool();
       const { rows } = await pool.query<{ user_id: string }>(
         `SELECT DISTINCT user_id FROM daily_memory
-         WHERE date >= (CURRENT_DATE - INTERVAL '30 days')::text
+         WHERE date >= (CURRENT_DATE - INTERVAL '30 days')
          LIMIT 200`,
       );
       const { runMemoryDeduplication } = await import("../memory/dedup.js");
@@ -417,7 +414,7 @@ export async function startScheduler(_resolveClient: (config: AgentConfig) => In
       const pool = getPool();
       const { rows } = await pool.query<{ user_id: string }>(
         `SELECT DISTINCT user_id FROM daily_memory
-         WHERE date >= (CURRENT_DATE - INTERVAL '7 days')::text
+         WHERE date >= (CURRENT_DATE - INTERVAL '7 days')
          LIMIT 200`,
       );
       let snapshotCount = 0;
@@ -440,12 +437,12 @@ export async function startScheduler(_resolveClient: (config: AgentConfig) => In
       const pool = getPool();
       const { rows } = await pool.query<{ user_id: string }>(
         `SELECT DISTINCT user_id FROM daily_memory
-         WHERE date >= (CURRENT_DATE - INTERVAL '2 days')::text
+         WHERE date >= (CURRENT_DATE - INTERVAL '2 days')
          LIMIT 50`,
       );
       const { runCurator } = await import("../agents/curator.js");
       const { getAgentConfig } = await import("../config/agents.js");
-      const agentConfig = getAgentConfig("default");
+      const agentConfig = getAgentConfig(getDefaultAgentId());
       const client = _resolveClient(agentConfig);
       for (const row of rows) {
         await runCurator(row.user_id, client).catch((err: unknown) => {

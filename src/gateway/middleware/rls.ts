@@ -46,15 +46,19 @@ export function rlsContext() {
       (req as unknown as Record<symbol, unknown>)[RLS_CLIENT_KEY] = client;
 
       // Clean up when the response finishes
+      // "finish" and "close" both fire on a normal response, so the client is
+      // taken out of scope before the first await: a second release would throw
+      // from an event handler and take the whole process down.
       const cleanup = async () => {
-        if (!client) return;
+        const held = client;
+        client = undefined;
+        if (!held) return;
         try {
-          await client.query("COMMIT");
+          await held.query("COMMIT");
         } catch {
-          try { await client.query("ROLLBACK"); } catch { /* ignore */ }
+          try { await held.query("ROLLBACK"); } catch { /* ignore */ }
         } finally {
-          client.release();
-          client = undefined;
+          held.release();
         }
       };
 

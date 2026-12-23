@@ -22,7 +22,7 @@ import "../utils/console-scrub.js";
 //   npm run cli -- --reset               # reset session on start
 
 import { createInterface } from "node:readline";
-import { loadStandaloneEnv, type StandaloneEnv } from "./env.js";
+import { openAiCompatibleEndpoint, loadStandaloneEnv, type StandaloneEnv } from "./env.js";
 import { initPostgres, closePool, getPool } from "../config/postgres.js";
 import { initJwt } from "../auth/jwt.js";
 import { runMigrations } from "../db/migrate.js";
@@ -165,6 +165,7 @@ function createDefaultAgentConfig(env: StandaloneEnv, args: CliArgs): AgentConfi
     model: {
       provider,
       modelId,
+      ...(provider === "vllm" ? { endpoint: openAiCompatibleEndpoint() } : {}),
       maxContextTokens: provider === "claude" ? 200_000 : 128_000,
       maxOutputTokens: 8192,
       temperature: 0.7,
@@ -278,6 +279,7 @@ async function initialize(env: StandaloneEnv, args: CliArgs): Promise<{
 
     initTypesense({
       port: 8080,
+      host: "127.0.0.1",
       grokApiKey: env.grokApiKey ?? "",
       nodeEnv: "development",
       jwtSecret: env.jwtSecret,
@@ -338,8 +340,13 @@ async function initialize(env: StandaloneEnv, args: CliArgs): Promise<{
       adaptiveBatchingEnabled: false,
       extendedThinkingEnabled: false,
     });
-    await ensureMemoryCollection();
-    await ensureGraphSchema();
+    // Memory search falls back to Postgres without it
+    try {
+      await ensureMemoryCollection();
+      await ensureGraphSchema();
+    } catch {
+      console.log(`${YELLOW}  Typesense is not reachable at ${env.typesenseHost}:${env.typesensePort}. Memory search will use Postgres.${RESET}`);
+    }
     console.log(`${DIM}[init] Typesense + embeddings: ready${RESET}`);
   } else {
     console.log(`${DIM}[init] Typesense: skipped (set TYPESENSE_API_KEY to enable)${RESET}`);

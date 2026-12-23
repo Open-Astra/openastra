@@ -92,7 +92,6 @@ async function fetchSitemap(url: string): Promise<{ xml: string; finalUrl: strin
     const response = await safeFetch(url, {
       timeoutMs: 15_000,
       maxRetries: 1,
-      ssrfProtection: false,
     });
 
     if (!response.ok) {

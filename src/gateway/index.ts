@@ -772,6 +772,7 @@ let httpServer: http.Server;
 let loadedPlugins: GatewayPlugin[] = [];
 let loadedSkills: SkillDefinition[] = [];
 let grpcServer: unknown;
+let typesenseRetry: NodeJS.Timeout | undefined;
 
 async function start() {
   // Run database migrations
@@ -882,8 +883,6 @@ async function start() {
       if (tgCfg.userMap) {
         const { setChannelUserMap } = await import("../channels/base.js");
         setChannelUserMap("telegram", tgCfg.userMap);
-      } else {
-        console.log("[gateway] telegram.userMap is falsy:", tgCfg.userMap, "keys:", Object.keys(tgCfg));
       }
     }
     if (yamlConfig.channels?.imessage) {
@@ -987,7 +986,25 @@ async function start() {
   }
 
   // Ensure data stores are ready before accepting traffic
-  await ensureMemoryCollection();
+  // Postgres is required; Typesense is not — without it memory search loses the
+  // keyword/vector index but chat keeps working, and /health reports degraded.
+  try {
+    await ensureMemoryCollection();
+  } catch (err) {
+    log.warn(
+      `Typesense unreachable at ${env.typesenseHost}:${env.typesensePort} (${err instanceof Error ? err.message : String(err)}). ` +
+      "Starting without memory search; retrying every 30s.",
+    );
+    typesenseRetry = setInterval(() => {
+      ensureMemoryCollection()
+        .then(() => {
+          clearInterval(typesenseRetry);
+          log.active("Typesense", "connected — memory search enabled");
+        })
+        .catch(() => { /* still down */ });
+    }, 30_000);
+    typesenseRetry.unref();
+  }
   await ensureGraphSchema();
 
   // Shared context for plugins and skills
@@ -1201,10 +1218,10 @@ async function start() {
     });
   }
 
-  httpServer.listen(env.port, () => {
+  httpServer.listen(env.port, env.host, () => {
     printBanner();
     divider();
-    log.connection("HTTP", `http://localhost:${env.port}`);
+    log.connection("HTTP", `http://${env.host}:${env.port}`);
     log.connection("WebSocket", `ws://localhost:${env.port}/ws`);
     log.connection("PostgreSQL", `${env.pgUseSocket ? "socket" : `${env.pgHost}:${env.pgPort}`}/${env.pgDatabase}`);
     log.connection("Typesense", `${env.typesenseHost}:${env.typesensePort}`);
@@ -1269,6 +1286,8 @@ async function start() {
 
 async function shutdown(signal: string) {
   log.warn(`${signal} received — shutting down gracefully...`);
+
+  clearInterval(typesenseRetry);
 
   // Stop MCP server connections
   await stopMcpServers();
