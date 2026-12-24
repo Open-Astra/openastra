@@ -195,7 +195,7 @@ async function main(): Promise<void> {
         codeExecSandbox: "process" as const,
         codeExecTimeoutMs: 10000,
         codeExecMemoryLimitMb: 128,
-        codeExecDockerImage: "node:20-alpine",
+        codeExecDockerImage: "node:24-alpine",
         userRateLimitRpm: 60,
         userRateLimitBurst: 10,
         localDev: false,

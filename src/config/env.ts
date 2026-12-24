@@ -299,7 +299,7 @@ const EnvSchema = z.object({
   CODE_EXEC_SANDBOX: z.enum(["none", "docker", "process"]).optional().default("process"),
   CODE_EXEC_TIMEOUT_MS: z.string().optional().default("10000").transform((v) => parseInt(v, 10)),
   CODE_EXEC_MEMORY_LIMIT_MB: z.string().optional().default("128").transform((v) => parseInt(v, 10)),
-  CODE_EXEC_DOCKER_IMAGE: z.string().optional().default("node:20-alpine"),
+  CODE_EXEC_DOCKER_IMAGE: z.string().optional().default("node:24-alpine"),
 
   // Per-user rate limiting (feature 38)
   USER_RATE_LIMIT_RPM: z.string().optional().default("60").transform((v) => parseInt(v, 10)),

@@ -315,7 +315,7 @@ async function initialize(env: StandaloneEnv, args: CliArgs): Promise<{
       codeExecSandbox: "process" as const,
       codeExecTimeoutMs: 10000,
       codeExecMemoryLimitMb: 128,
-      codeExecDockerImage: "node:20-alpine",
+      codeExecDockerImage: "node:24-alpine",
       userRateLimitRpm: 60,
       userRateLimitBurst: 10,
       localDev: false,

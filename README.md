@@ -1412,7 +1412,7 @@ npm run dev
 - `CODE_EXEC_SANDBOX` — Code execution isolation: `docker` | `process` | `none` (default: `process`)
 - `CODE_EXEC_TIMEOUT_MS` — Code execution timeout (default: `10000`)
 - `CODE_EXEC_MEMORY_LIMIT_MB` — Memory limit for sandbox (default: `128`)
-- `CODE_EXEC_DOCKER_IMAGE` — Docker image for sandbox mode (default: `node:20-alpine`)
+- `CODE_EXEC_DOCKER_IMAGE` — Docker image for sandbox mode (default: `node:24-alpine`)
 - `USER_RATE_LIMIT_RPM` — Per-user requests per minute (default: `60`)
 - `USER_RATE_LIMIT_BURST` — Per-user burst allowance (default: `10`)
 - `GITHUB_APP_ID` — GitHub App ID (enables GitHub channel)

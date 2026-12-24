@@ -1,4 +1,4 @@
-FROM node:20-slim AS builder
+FROM node:24-slim AS builder
 
 WORKDIR /app
 
@@ -14,9 +14,9 @@ RUN NODE_OPTIONS=--max-old-space-size=4096 npm run build
 # ── Production stage ─────────────────────────────────────────────────
 
 # Pin by digest for reproducible production builds, e.g.
-#   FROM node:20-slim@sha256:<digest>   (docker buildx imagetools inspect node:20-slim)
+#   FROM node:24-slim@sha256:<digest>   (docker buildx imagetools inspect node:24-slim)
 # Dependabot (.github/dependabot.yml, "docker" ecosystem) keeps the tag current.
-FROM node:20-slim
+FROM node:24-slim
 
 WORKDIR /app
 
@@ -42,7 +42,7 @@ EXPOSE 8080
 RUN chown -R node:node /app
 USER node
 
-# node:20-slim ships neither curl nor wget — probe with node itself.
+# node:24-slim ships neither curl nor wget — probe with node itself.
 HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=3 \
   CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||8080)+'/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
 

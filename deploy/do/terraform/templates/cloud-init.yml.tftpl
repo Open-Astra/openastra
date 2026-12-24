@@ -77,7 +77,7 @@ write_files:
             typesense:
               condition: service_healthy
           healthcheck:
-            # node:20-slim ships no curl — probe with node itself.
+            # node:24-slim ships no curl — probe with node itself.
             test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
             interval: 30s
             timeout: 5s

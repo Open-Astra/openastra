@@ -252,7 +252,7 @@ registerTool({
     // Server mode: refused unless the operator opted in AND the container
     // sandbox is configured. Regex filters below are not a sandbox.
     let sandboxMode: string | undefined;
-    let dockerImage = "node:20-slim";
+    let dockerImage = "node:24-slim";
     let memoryLimitMb = 256;
     try {
       const env = loadEnv();

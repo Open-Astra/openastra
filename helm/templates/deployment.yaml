@@ -47,7 +47,7 @@ spec:
       # ── Init Containers ─────────────────────────────────────────────────────
       initContainers:
         # Wait for PostgreSQL to accept connections before starting the gateway.
-        # Uses nc (netcat) which is present in node:20-slim via the netcat-openbsd
+        # Uses nc (netcat) which is present in node:24-slim via the netcat-openbsd
         # package, or falls back to a /dev/tcp shell check.
         - name: wait-for-postgres
           image: busybox:1.36.1
