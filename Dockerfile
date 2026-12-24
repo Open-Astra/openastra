@@ -8,7 +8,8 @@ RUN npm ci --production=false
 COPY tsconfig.json ./
 COPY src/ ./src/
 
-RUN npm run build
+# tsc needs more heap than Node allows by default on small builders
+RUN NODE_OPTIONS=--max-old-space-size=4096 npm run build
 
 # ── Production stage ─────────────────────────────────────────────────
 

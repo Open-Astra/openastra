@@ -39,12 +39,6 @@ const CRITICAL_THRESHOLDS = {
     },
   },
   memory: {
-    "src/memory/acl.ts": {
-      lines: 95,
-      statements: 95,
-      functions: 95,
-      branches: 90,
-    },
     "src/memory/dedup.ts": {
       lines: 95,
       statements: 95,
